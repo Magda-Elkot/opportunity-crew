@@ -1,0 +1,59 @@
+# Example search profile. Copy to config/search_profile.yaml and edit.
+# Every field is validated on load; unknown keys are rejected.
+
+goal: "Quick remote hire at an international employer"
+
+role_families:
+  - name: technical_support
+    priority_titles:
+      - "SaaS product support"
+      - "Application support"
+      - "Support engineer L1 to L2"
+      - "API or integration support"
+      - "Arabic technical support EMEA"
+    excluded_titles: ["software engineer", "data scientist", "ml engineer"]
+
+experience:
+  accept_years: [0, 3]       # inclusive range of required years that is accepted
+  stretch_at: 3              # at or above this, the role is a stretch
+  reject_at_or_above: 5      # at or above this, the role is dropped
+
+eligibility:
+  candidate_country: "Egypt"
+  proof_terms: ["Egypt", "MENA", "Middle East", "EMEA", "Africa", "Worldwide",
+                "work from anywhere", "global hiring", "GMT+2"]
+  default_when_unclear: "to_verify"
+  exclude_when_restricted_elsewhere: true
+
+pay:
+  minimum: null              # or {amount: 1500, currency: USD, period: month}
+  currency_tiers:
+    - [USD, GBP, EUR]
+    - [CAD, AUD, CHF, AED, SAR, QAR, KWD]
+  excluded_currencies: [EGP]
+
+channel_ranking: [written, light_phone, mixed, phone_first]
+exclude_flags: [sales, commission, candidate_pays_fee]
+shifts: { tolerance: any, record_only: true }
+
+sources:
+  ats: [greenhouse, lever, ashby, workable, teamtailor]
+  boards: ["remote-rocketship", "remotive", "built-in", "wellfound", "remote-ok"]
+  forbidden_for_roles: [linkedin, indeed, glassdoor]
+
+budget:
+  credits_per_run: 25        # hard cap across all paid providers in one run
+  per_provider:              # hard cap per paid provider in one run
+    firecrawl: 25
+  on_empty: skip_provider    # skip_provider or stop_run
+  max_postings_per_run: 10
+
+recruiters:
+  per_run: [1, 3]
+  allowed_public_sources: [web, linkedin_public_posts, instagram_public_posts]
+  never: [login, message, connect, follow, paid_email_lookup, guess_email]
+
+style: { em_dashes: false, profile_links_in_cv: false }
+
+# Only "human" is accepted. There is no automatic option.
+approvals: { shortlist: human, documents: human, send_messages: human, apply: human }

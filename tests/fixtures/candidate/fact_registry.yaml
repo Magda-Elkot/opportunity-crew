@@ -1,0 +1,29 @@
+# Fictional candidate. Every company and detail is made up.
+confirmed: true
+facts:
+  - id: role-1
+    kind: role
+    source_section: Experience
+    dates: "2023 to 2025"
+    text: "Technical Support Specialist at Northwind Helpdesk, handling 40 tickets a day by email and chat"
+  - id: tool-1
+    kind: tool
+    source_section: Experience
+    text: "Used Zendesk and Jira for ticket tracking and escalation to engineering"
+  - id: skill-1
+    kind: skill
+    source_section: Skills
+    text: "Wrote SQL queries to troubleshoot customer account data"
+  - id: result-1
+    kind: result
+    source_section: Experience
+    text: "Cut first response time by 30% in 6 months"
+  - id: edu-1
+    kind: education
+    source_section: Education
+    dates: "2018 to 2022"
+    text: "BSc Computer Science, Example University"
+  - id: lang-1
+    kind: language
+    source_section: Languages
+    text: "Arabic (native), English (fluent)"

@@ -1,0 +1,10 @@
+# Example candidate file. Fictional person. Copy to config/candidate.yaml and edit.
+# Paths are relative to this file.
+
+name: "Layla Example"
+master_cv_path: "../tests/fixtures/candidate/master_cv.md"
+fact_registry_path: "../tests/fixtures/candidate/fact_registry.yaml"
+contact:
+  location: "Cairo, Egypt"
+  phone: "+20 100 000 0000"
+  email: "layla.example@example.com"
