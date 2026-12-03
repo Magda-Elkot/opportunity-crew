@@ -354,3 +354,28 @@ Decisions needed from Rooma:
 1. Run Phase 0: confirm the CrewAI Flow approach and test one provider and one ATS endpoint.
 2. Create the repo with the layout above, the two example YAML files and the Pydantic models.
 3. Build `BudgetMeter`, `Deduper` and `Ranker` with tests before writing any agent.
+
+---
+
+## Changelog and deviations
+
+### 2026-12-03: decisions approved before Phase 0
+
+Section 17 decisions (defaults accepted):
+1. Goal: both a working tool and a portfolio piece, tool first. Polish stays in Phase 6.
+2. LLM: provider-agnostic through `config/llm.yaml` (CrewAI `LLM` class). Example config uses Claude (Haiku 5.5 for extraction, Sonnet 5.5 for writing and fact checking). Per-run token cap in config. Monthly spend ceiling to be agreed before Phase 2.
+3. Excel: read-only export generated from SQLite. Shortlist and status edits happen in the UI. A status import from Excel may be added in Phase 5.
+4. Application Crew: only roles the system found (`found_by` check). No pasted job ads in v1.
+5. Deployment: local only. Docker is for reproducibility.
+
+Deviations:
+1. `ClaimLint` and `PageCountChecker` move from Phase 4 to Phase 1, so that every deterministic tool exists before any agent. `PageCountChecker` takes an injectable converter; the LibreOffice test is skipped when `soffice` is not installed.
+2. Fixtures and evaluation pages are fictional, modelled on the structure of real ATS pages. Real pages fetched in spikes stay in the ignored `spikes/output/` folder.
+3. The "every config field is used" rule is enforced by a config coverage test. Fields consumed in later phases are listed as pending; the pending list must be empty by Phase 7.
+4. The repository lives in `opportunity-crew/`, uses uv, Python >=3.11,<3.14 (CrewAI 1.15 does not support 3.14), and has one branch per phase from `main`.
+
+### 2026-12-03: Phase 0 findings (proposed, see docs/decisions/0001-orchestration.md)
+
+1. Human gates are statuses in the store, not paused flows. The Flow runs discovery, recruiters and the report; the Application flow starts from shortlisted records.
+2. The Verifier uses free ATS APIs (Greenhouse, Lever, Ashby, Workable) when a URL matches a known ATS, and a paid scrape only otherwise. Paid scrapes used to check status pass `maxAge: 0`, because a cached page cannot prove a posting is live.
+3. Runs set `CREWAI_TRACING_ENABLED=false` to avoid an interactive trace prompt.

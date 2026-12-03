@@ -1,0 +1,28 @@
+[project]
+name = "opportunity-crew"
+version = "0.0.1"
+description = "A config-driven crew of AI agents that finds verified job opportunities and prepares documents for human approval."
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "crewai[anthropic]>=1.15,<2",
+    "httpx>=0.27",
+    "pydantic>=2.7",
+    "pyyaml>=6",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
