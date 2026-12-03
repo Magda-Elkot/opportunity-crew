@@ -1,0 +1,69 @@
+# Tool and technology names ClaimLint watches for. One per line, matched as whole words,
+# case-insensitive. A name in a CV or message must also appear in the fact registry.
+# Avoid ambiguous everyday words (for example "Front", "Teams", "Go").
+Active Directory
+Asana
+AWS
+Azure
+Bash
+Confluence
+CSS
+Datadog
+Docker
+Elasticsearch
+Excel
+Freshdesk
+GCP
+Git
+GitHub
+GitLab
+Google Workspace
+Gorgias
+Grafana
+GraphQL
+Help Scout
+HTML
+HubSpot
+Intercom
+ITIL
+Java
+JavaScript
+Jenkins
+Jira
+JWT
+Kibana
+Kubernetes
+Linux
+Looker
+Microsoft 365
+MongoDB
+MySQL
+Node.js
+Notion
+OAuth
+Okta
+PostgreSQL
+Postman
+Power BI
+PowerShell
+Python
+React
+Retool
+Salesforce
+SAML
+ServiceNow
+SharePoint
+Shopify
+Slack
+Snowflake
+Splunk
+SQL
+Stripe
+Tableau
+Terraform
+Trello
+Twilio
+TypeScript
+Windows Server
+Zapier
+Zendesk
