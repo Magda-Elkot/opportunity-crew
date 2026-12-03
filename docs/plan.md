@@ -374,8 +374,20 @@ Deviations:
 3. The "every config field is used" rule is enforced by a config coverage test. Fields consumed in later phases are listed as pending; the pending list must be empty by Phase 7.
 4. The repository lives in `opportunity-crew/`, uses uv, Python >=3.11,<3.14 (CrewAI 1.15 does not support 3.14), and has one branch per phase from `main`.
 
-### 2026-12-03: Phase 0 findings (proposed, see docs/decisions/0001-orchestration.md)
+### 2026-12-03: Phase 0 findings (approved, see docs/decisions/0001-orchestration.md)
 
 1. Human gates are statuses in the store, not paused flows. The Flow runs discovery, recruiters and the report; the Application flow starts from shortlisted records.
 2. The Verifier uses free ATS APIs (Greenhouse, Lever, Ashby, Workable) when a URL matches a known ATS, and a paid scrape only otherwise. Paid scrapes used to check status pass `maxAge: 0`, because a cached page cannot prove a posting is live.
 3. Runs set `CREWAI_TRACING_ENABLED=false` to avoid an interactive trace prompt.
+
+### 2026-12-03: Phase 1 contract changes
+
+Small changes to the config and contracts in sections 7 and 8, needed to make the rules deterministic:
+
+1. `budget.firecrawl_credits_per_run` became `budget.credits_per_run` (cap across all paid providers) plus `budget.per_provider` (cap per provider). `on_empty` accepts `skip_provider` or `stop_run`.
+2. `pay.minimum` is `null` or `{amount, currency, period}`. A posting is dropped only when its currency and period match and its top salary is below the amount.
+3. `VerifiedPosting` gained `posted_at`, `experience_years_min`, `salary_min`, `salary_max`, `salary_period` and `flags`, which the Ranker needs. `channel` may be empty when the posting does not say; it then ranks last.
+4. `FitReport.rank_key` was dropped: ranking is computed by the Ranker, not stored.
+5. Posting workflow statuses: new, shortlisted, documents_ready, documents_approved, applied, interview, offer, rejected, archived. The system may only set `documents_ready`; every other change needs a person.
+6. `config/llm.yaml` groups agents into three roles (extraction, writing, checking) and sets `max_tokens_per_run`.
+7. ClaimLint checks tool names against a bundled vocabulary (`tools/data/tool_vocabulary.txt`) plus terms passed in per job ad, so tools the ad asks for but the candidate lacks are caught.
