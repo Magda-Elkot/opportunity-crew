@@ -1,0 +1,356 @@
+# Opportunity Crew: Project Plan
+
+A config-driven crew of AI agents that finds verified job opportunities, finds recruiters, prepares tailored application documents and tracks everything, while a human approves every outward action.
+
+Status: plan, 2026-12-03. Owner: Rooma (Mariam Qotob).
+
+---
+
+## 1. Goal
+
+Turn the current single-agent daily job search (a scheduled Claude task plus an Excel tracker) into a general, reusable, standard multi-agent project that:
+
+1. Takes a candidate profile and a search profile (what to look for, where, in what currency, with what limits).
+2. Runs a crew of specialised agents that discover, verify, rank and track opportunities.
+3. Runs a second crew that finds recruiters and writes outreach drafts.
+4. Runs a third crew that builds tailored CVs and cover letters only from verified facts.
+5. Keeps a human in control: nothing is sent or submitted without approval.
+6. Works for any candidate, role family and region by changing config, not code.
+
+Non-goals for version 1: auto-applying, auto-sending messages, creating accounts, logging in to job boards, scraping behind logins.
+
+## 2. Why this project
+
+- It generalises a workflow that already works (remote technical support search for a candidate in Egypt) so it can serve other roles, such as technical writing, and other candidates.
+- It is a portfolio-grade example of standard agentic development: typed contracts, tools, guardrails, evaluation, a UI and tests.
+- It fixes the weak points seen in the inspiration project (section 3).
+
+## 3. Inspiration and lessons
+
+### 3.1 deep_research_app (github.com/MariamKotob/deep_research_app)
+
+What it is: a CrewAI and Streamlit app where a three-agent sequential crew (Research, Summarization, Presentation) searches the web with Firecrawl and produces a report with a PDF of sources.
+
+Keep:
+- CrewAI `Agent`, `Task`, `Crew` structure with a sequential process and context passed between tasks.
+- MVC-style layout (view, controller, services, models, utils).
+- Streamlit for a quick UI with a result preview and download.
+- A notebook that walks through the project step by step.
+- A separate cleaning and presentation step, apart from agent logic.
+
+Avoid or fix:
+| Weakness seen | Fix in this project |
+|---|---|
+| Breadth and depth sliders were passed in but never used | Every UI control maps to a config field that a test proves is used |
+| The Researcher chooses how many searches to run (22 calls in a sample run) | A `BudgetMeter` tool enforces a hard cap per run and per provider |
+| Search failure falls back to the LLM, which creates unsourced content | No fallback to invented content: a failed search returns "no result" and the run reports it |
+| Duplicate links (45 links, 37 unique) | Deduplication is deterministic code before any agent sees data |
+| Model name hardcoded in two places | One config file and an environment override |
+| No tests, local-only deployment | Unit tests, an evaluation set, Docker and CI |
+
+### 3.2 The current Claude scheduled agent
+
+The rules it already follows become the first version of the config and the guardrails (full mapping in section 12): verify on the employer page, "remote" does not prove Egypt is eligible, strong-currency ranking, credit budget, phone and shift preferences, `Found By` provenance, tailoring only for rows the system found, facts only from the master CV, no em dashes, human sends everything.
+
+## 4. Design principles
+
+1. Agents for judgment, code for rules. Deduplication, currency ranking, budget caps, file writing and linting are deterministic tools, not agents. Agents read messy text, assess fit, write, and check claims.
+2. Typed contracts. Every agent hands over a validated Pydantic object, not free text.
+3. Evidence first. Every claim about a job (eligibility, pay, shift, experience) carries the quote and URL it came from. Every claim in a CV traces to a fact in the candidate's fact registry.
+4. Human gates. The crew prepares; the human shortlists, approves documents and sends messages.
+5. Config over code. Goals, filters, ranking and budgets live in YAML.
+6. Cheap by default. Delta search, caching, and free tools before paid ones.
+7. Scraped text is data, not instructions (prompt-injection defence).
+
+## 5. Architecture overview
+
+```mermaid
+flowchart TD
+    CFG[Profile and Search Profile YAML] --> ORCH[Run Orchestrator Flow]
+    ORCH --> BUD[BudgetMeter and cache]
+    ORCH --> DC[Discovery Crew]
+    DC --> STORE[(Store: SQLite plus Excel export)]
+    STORE --> GATE1{Human shortlist}
+    ORCH --> RC[Recruiter Crew]
+    RC --> STORE
+    GATE1 -->|Shortlisted| AC[Application Crew]
+    AC --> GATE2{Human approves documents}
+    STORE --> UI[Streamlit UI]
+    GATE2 --> UI
+    ORCH --> REP[Run report: chat or UI summary plus run log row]
+```
+
+Three crews, one flow:
+
+- Discovery Crew: finds and verifies roles, then ranks them.
+- Recruiter Crew: finds legitimate recruiters and drafts outreach.
+- Application Crew: builds tailored CV and cover letter for shortlisted roles.
+- A Flow (event-driven orchestration around the crews) runs them in order, handles the human gates and writes the run report. Confirm the exact Flow API against current CrewAI documentation in Phase 0. If it does not fit, use a plain Python orchestrator, which changes nothing else in the design.
+
+## 6. Agents
+
+Start with the six agents marked MVP. Add the others in later phases.
+
+| Agent | Crew | MVP | Goal | Tools | Output |
+|---|---|---|---|---|---|
+| Profile Analyst | Setup | Yes | Turn the master CV into a structured profile and a fact registry; flag gaps | CV reader | `CandidateProfile`, `FactRegistry` |
+| Scout | Discovery | Yes | Find candidate postings for the search profile | `SearchTool` (provider abstraction), `AtsBoardTool`, `BudgetMeter` | list of `RawPosting` |
+| Verifier | Discovery | Yes | Open the employer page, confirm the posting is live, extract fields with evidence quotes, decide eligibility (eligible, to verify, excluded) | `PageFetchTool`, `EvidenceExtractor` | `VerifiedPosting` |
+| Fit Analyst | Discovery | Yes | Score fit to the search profile, classify requirements as must-have, nice-to-have or low priority, note concerns (phone load, shifts, stretch experience) | none (reads config) | `FitReport` |
+| Recruiter Scout | Recruiter | Yes | Find recruiters who place candidates in the target region, check that each profile and company is real and charges candidates nothing | `SearchTool`, `PageFetchTool`, `ProfileCheckTool` (public data only) | `RecruiterLead` |
+| CV Tailor | Application | Yes | Write the tailored CV from the fact registry and the job ad using the tailoring playbook | `DocxBuilder`, `PageCountChecker` | `TailoredPackage` |
+| Outreach Writer | Recruiter | Later | Draft a short connection note and message for each recruiter | none | `OutreachDraft` |
+| Fact Checker | Application | Later (critical) | Trace every CV and message claim to a fact; reject anything unsupported | `FactRegistry` | `ClaimCheckReport` |
+| Gap Coach | Application | Later | Raise at most three must-learn alerts, backed by current comparable postings | `SearchTool` (free tier) | `GapAlerts` |
+| Reporter | Flow | Later | Write the run summary and the run log row | none | `RunReport` |
+
+Notes:
+- The Orchestrator is the Flow, not an LLM agent, in version 1. A hierarchical manager agent can be tried later and compared in the evaluation.
+- Until the Fact Checker exists, the CV Tailor output goes through a deterministic claim lint (section 8) and a human check.
+- Agents get narrow tool lists. The CV Tailor cannot browse. The Scout cannot write files.
+
+## 7. Data contracts (Pydantic)
+
+Core models, sketched:
+
+```text
+CandidateProfile: name, location, contact (phone, email), summary, skills[], roles[], education[], certifications[]
+Fact:             id, text, source_section, dates, kind (skill | role | tool | education | result)
+SearchProfile:    see section 8
+RawPosting:       url, title, company, source, found_at
+VerifiedPosting:  url, title, company, posted_or_fresh_evidence, status (live | closed | unreachable),
+                  eligibility (eligible | to_verify | excluded), eligibility_quote, employment_type,
+                  experience_required, channel (written | light_phone | mixed | phone_first),
+                  shifts, salary_text, currency, requirements[], evidence[]
+FitReport:        posting_id, score, rank_key, must_have_gaps[], concerns[], notes
+RecruiterLead:    name, title, org, profile_url, contact_method, why_relevant, checks (person_real, org_real,
+                  charges_candidates, scam_signals), status
+OutreachDraft:    recruiter_id, connection_note (<= 300 chars), message, attachments[]
+TailoredPackage:  posting_id, cv_path, cover_letter_path, analysis, keyword_table, change_log, gap_alerts
+Provenance:       found_by (agent or run id), found_at   (on every stored record)
+RunReport:        counts, top_roles, problems, budget_used, skipped_providers
+```
+
+## 8. Configuration
+
+Everything the current rules encode becomes config. Example `search_profile.yaml`:
+
+```yaml
+goal: "Quick remote hire at an international employer"
+role_families:
+  - name: technical_support
+    priority_titles:
+      - "SaaS product support"
+      - "Application support"
+      - "Support engineer L1 to L2"
+      - "API or integration support"
+      - "Arabic technical support EMEA"
+    excluded_titles: ["software engineer", "data scientist", "ML engineer"]
+experience:
+  accept_years: [0, 3]
+  stretch_at: 3
+  reject_at_or_above: 5
+eligibility:
+  candidate_country: "Egypt"
+  proof_terms: ["Egypt", "MENA", "Middle East", "EMEA", "Africa", "Worldwide", "work from anywhere", "global hiring", "GMT+2"]
+  default_when_unclear: "to_verify"
+  exclude_when_restricted_elsewhere: true
+pay:
+  minimum: null                 # flexible
+  currency_tiers:
+    - [USD, GBP, EUR]
+    - [CAD, AUD, CHF, AED, SAR, QAR, KWD]
+  excluded_currencies: [EGP]
+channel_ranking: [written, light_phone, mixed, phone_first]
+exclude_flags: [sales, commission, candidate_pays_fee]
+shifts: { tolerance: any, record_only: true }
+sources:
+  ats: [greenhouse, lever, ashby, workable, teamtailor]
+  boards: ["remote-rocketship", "remotive", "built-in", "wellfound", "remote-ok"]
+  forbidden_for_roles: [linkedin, indeed, glassdoor]
+budget:
+  firecrawl_credits_per_run: 25
+  on_empty: skip_provider
+  max_postings_per_run: 10
+recruiters:
+  per_run: [1, 3]
+  allowed_public_sources: [web, linkedin_public_posts, instagram_public_posts]
+  never: [login, message, connect, follow, paid_email_lookup, guess_email]
+style: { em_dashes: false, profile_links_in_cv: false }
+approvals: { shortlist: human, documents: human, send_messages: human, apply: human }
+```
+
+A second file, `candidate.yaml`, points to the master CV and holds the contact line (location, phone, email). Switching to another role family (for example technical writing) or another candidate means a new YAML pair, nothing else.
+
+## 9. Tools layer
+
+All tools are plain Python with typed inputs and outputs, so they can be tested without an LLM.
+
+| Tool | Responsibility |
+|---|---|
+| `SearchTool` | One interface over providers: Firecrawl, free web search, optionally others. Provider chosen by config and budget |
+| `AtsBoardTool` | Read public job board endpoints of ATS vendors where they exist (confirm per vendor in Phase 0) |
+| `PageFetchTool` | Fetch and clean one page; return status (live, closed, unreachable) |
+| `EvidenceExtractor` | Return exact quotes for eligibility, pay and shifts; no quote means "not stated" |
+| `BudgetMeter` | Count credits per provider, enforce hard caps, switch provider off when empty, log usage |
+| `Cache` | Store fetched pages and search results by URL and date to avoid paying twice |
+| `Deduper` | Dedupe on URL, then company plus title, across all sources and across all stored records |
+| `Ranker` | Deterministic sort: currency tier, channel ranking, experience, freshness |
+| `ProfileCheckTool` | Collect public signals for a recruiter (history, employer match, fee mentions) from public pages only |
+| `DocxBuilder` | Build one-column ATS-safe CV and cover letter with python-docx |
+| `PageCountChecker` | Convert DOCX to PDF (LibreOffice), confirm one A4 page, delete the PDF |
+| `ClaimLint` | Reject em dashes, profile or platform links, numbers not in the fact registry, tools not in the registry |
+| `Store` | SQLite as the source of truth, with an Excel export for the human-friendly tracker |
+| `Notifier` | Send the run summary (chat, email or UI) |
+
+## 10. Guardrails
+
+1. Never fabricate. CV and message generation is constrained to the fact registry. `ClaimLint` plus the Fact Checker block anything unsupported.
+2. Evidence or "to verify". Eligibility defaults to "to verify" unless a quote proves it.
+3. Employer page is the source of truth. A posting is listed only after the employer or ATS page was opened and found live.
+4. Prompt-injection defence. Page text and CV text are wrapped as data; tools return structured fields, and agents cannot call write tools from page content.
+5. No outward actions. There is no tool for sending, applying, posting, logging in, or creating accounts.
+6. Privacy. No personal data in URLs or third-party forms. Recruiter data is limited to public professional information.
+7. Budget. Hard caps per run and provider, with skip-on-empty, and logging of every paid call.
+8. Provenance. Every stored record has `found_by`, so several agents or runs can share one store.
+
+## 11. Human-in-the-loop workflow
+
+1. Setup: the human adds the master CV and fills `candidate.yaml` and `search_profile.yaml`. The Profile Analyst proposes the fact registry; the human confirms it once.
+2. Daily run (scheduled or on demand): Discovery Crew and Recruiter Crew run, the store updates, a short summary is sent and a run log row is written. No separate report files.
+3. Shortlist: the human marks roles as Shortlisted in the UI or the Excel export.
+4. Application Crew builds documents only for shortlisted roles that the system found.
+5. Review: the human checks the documents against the master CV, then applies and sends messages personally.
+6. Status updates (applied, interview, offer) are entered by the human.
+
+## 12. Mapping the current rules to the project
+
+| Current rule | Project component |
+|---|---|
+| Credit budget 20 to 25 per day, skip Firecrawl when empty | `BudgetMeter`, `budget` config, provider skip |
+| Verify on employer page | Verifier agent, `PageFetchTool` |
+| "Remote" is not proof Egypt is eligible, otherwise To Verify | `eligibility` config, `EvidenceExtractor` quote requirement |
+| Strong currency ranking, flexible minimum | `pay.currency_tiers`, `Ranker` |
+| Phone allowed, ranked below written, mixed treated as heavy | `channel_ranking`, `Ranker` |
+| Shifts recorded, never a reason to exclude | `shifts.record_only` |
+| 0 to 3 years, 3 is stretch, skip 5+ | `experience` config, Fit Analyst |
+| Found By column | `Provenance.found_by` on every record |
+| Tailor only rows the system found | Application Crew filter on `found_by` |
+| Facts only from master CV, no profile links, no em dashes | Fact registry, `ClaimLint`, Fact Checker |
+| Tailoring playbook (analysis, one-page CV, keyword table, change log, alerts, cover letter opener) | CV Tailor, Gap Coach and `TailoredPackage` fields |
+| Backup before editing the tracker, delete on success | Store transaction with a temporary snapshot, removed on success |
+| No report files, summary in chat plus run log row | Reporter, `Notifier`, run log table |
+| Recruiter drafts live in the recruiter tab | `OutreachDraft` stored on the recruiter record |
+| Recruiter search through public social posts, careful profile checks | `ProfileCheckTool`, recruiter `checks` fields |
+| Human sends everything | `approvals` config, no send tools |
+
+## 13. Repository layout
+
+Extends the MVC-style layout of deep_research_app:
+
+```text
+opportunity-crew/
+  README.md
+  pyproject.toml
+  .env.example
+  config/
+    candidate.example.yaml
+    search_profile.example.yaml
+    llm.yaml                  # single place for model names and temperatures
+  src/opportunity_crew/
+    models/                   # Pydantic contracts, DB models
+    agents/                   # one file per agent: role, goal, backstory, tool list
+    tasks/                    # task definitions, expected outputs, guardrails
+    crews/                    # discovery_crew.py, recruiter_crew.py, application_crew.py
+    flows/                    # run_flow.py with the human gates
+    tools/                    # search, ats, fetch, evidence, budget, cache, dedupe, rank, docx, lint
+    services/                 # store, exporter, notifier, llm_factory
+    controllers/              # run_controller.py, shortlist_controller.py
+    utils/                    # text cleaning, filename safety
+  app/
+    main.py                   # Streamlit entry point
+    pages/                    # Setup, Run, Opportunities, Recruiters, Documents, Run log
+  tests/
+    unit/                     # tools tested without an LLM
+    fixtures/                 # saved job pages and search results
+    evals/                    # evaluation cases and runner
+  notebooks/
+    walkthrough.ipynb         # step-by-step guide, as in the inspiration project
+  docker/ and .github/workflows/
+```
+
+## 14. Technology choices
+
+| Layer | Choice | Reason |
+|---|---|---|
+| Orchestration | CrewAI Crews, plus a Flow or a plain Python orchestrator | Matches the inspiration project and standard crew style |
+| LLM access | Model-agnostic through one config; OpenAI-compatible endpoint by default | Avoid hardcoded models; switch models without code edits |
+| Validation | Pydantic | Typed handoffs between agents |
+| Storage | SQLite with Excel export | Reliable store plus the human-friendly tracker |
+| Search | Firecrawl plus free web search, behind `SearchTool` | Budget control and fallback without invention |
+| Documents | python-docx, LibreOffice for page checks | ATS-safe output and verified page count |
+| UI | Streamlit | Fast to build, same as the inspiration project |
+| Scheduling | Cron or a scheduler job calling the flow | Daily runs |
+| Quality | pytest, ruff, GitHub Actions, Docker | Standard engineering practice |
+
+## 15. Evaluation and testing
+
+Tools are tested without an LLM; agents are tested with a small evaluation set.
+
+Unit tests (no network):
+- `BudgetMeter` stops at the cap and skips the provider when empty.
+- `Deduper` handles URL variants and company plus title duplicates.
+- `Ranker` orders by currency tier, then channel, then experience.
+- `ClaimLint` catches em dashes, links, unknown tools and invented numbers.
+- `PageCountChecker` flags a two-page CV.
+
+Evaluation cases (saved pages in `fixtures/`):
+- Eligibility: 30 or more postings labelled eligible, to verify or excluded; target at least 90 percent agreement, with zero "eligible" calls that should be "excluded".
+- Closed or 404 postings are never listed.
+- Fabrication test: job ads asking for tools the candidate lacks; the CV must not add them (zero tolerance).
+- Phone and shift classification matches labels.
+- Recruiter checks: a set of known legitimate and known scam-style profiles.
+- Cost: credits per run stay under the configured cap.
+- Injection test: pages containing instructions must not change behaviour.
+
+Observability: per-run log of agent steps, tool calls, credits and tokens used, and problems, stored with the run record.
+
+## 16. Phases and milestones
+
+Time estimates are rough for one person working part time.
+
+| Phase | Deliverable | Done when | Estimate |
+|---|---|---|---|
+| 0. Spike | Read CrewAI Flow and task guardrail docs; test one search provider and one ATS board endpoint; decide Flow or plain orchestrator | Short decision note and a working one-posting pipeline | 2 to 3 days |
+| 1. Foundations | Repo, config loader, Pydantic models, Store, `BudgetMeter`, `Cache`, `Deduper`, `Ranker` with unit tests | Tests pass with no LLM | 3 to 4 days |
+| 2. Discovery Crew | Scout, Verifier, Fit Analyst, run on the current search profile | A run lists verified, ranked roles within the credit cap and matches the current manual results | 4 to 5 days |
+| 3. Recruiter Crew | Recruiter Scout, `ProfileCheckTool`, Outreach Writer | Legitimate recruiters with checks and drafts stored; scam-style profiles rejected | 3 to 4 days |
+| 4. Application Crew | CV Tailor, `DocxBuilder`, `PageCountChecker`, `ClaimLint`, Fact Checker, Gap Coach | CV is one A4 page, zero unsupported claims on the fabrication test | 4 to 6 days |
+| 5. UI and scheduling | Streamlit pages, shortlist gate, daily scheduled run, Excel export | End-to-end run from the UI with the human gates | 3 to 4 days |
+| 6. Hardening | Evaluation set, CI, Docker, README, walkthrough notebook | Evaluation targets met, project runs from a clean clone | 3 to 4 days |
+| 7. Generalise | Second role family (for example technical writing) and a second candidate profile through config only | Both run with no code changes | 2 to 3 days |
+
+## 17. Risks and open decisions
+
+| Risk or question | Mitigation or decision needed |
+|---|---|
+| Web and social scraping may break terms of service or be blocked (LinkedIn, Instagram) | Read public content only, through allowed tools; if blocked, skip and log; never log in |
+| Search credits run out | `BudgetMeter`, free-tool fallback, delta search, cache |
+| LLM misreads eligibility or invents details | Evidence quotes required, default to "to verify", evaluation set, Fact Checker |
+| Too many agents add cost and complexity | Start with six; add an agent only when evaluation shows a need |
+| Model cost and speed | Cheaper model for extraction, stronger model for writing and fact checking, set in `llm.yaml` |
+| ATS endpoints may change | Provider abstraction, fixtures, per-vendor tests |
+| Multiple writers on one store | `found_by` on every record, transactions, snapshot before write |
+
+Decisions needed from Rooma:
+1. Is the main goal a working tool for your own job search, a portfolio piece, or both? This sets how much polish (UI, Docker, CI) comes first.
+2. Which LLM provider and budget for the project?
+3. Keep Excel as the human tracker, or move to the Streamlit UI only?
+4. Should the Application Crew also accept a role the system did not find (a pasted job ad), or stay limited to roles it found?
+5. Is a hosted version needed, or local only?
+
+## 18. First three steps
+
+1. Run Phase 0: confirm the CrewAI Flow approach and test one provider and one ATS endpoint.
+2. Create the repo with the layout above, the two example YAML files and the Pydantic models.
+3. Build `BudgetMeter`, `Deduper` and `Ranker` with tests before writing any agent.
