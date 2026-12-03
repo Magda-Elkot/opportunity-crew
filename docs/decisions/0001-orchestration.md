@@ -1,6 +1,6 @@
 # 0001: Orchestration with a CrewAI Flow, human gates as store state
 
-Status: proposed (awaiting approval), 2026-12-03
+Status: accepted, 2026-12-03
 
 ## Context
 
