@@ -15,12 +15,12 @@ build/
 dist/
 
 # Local data and run outputs
-data/
+/data/
 *.sqlite
 *.sqlite3
 *.db
 spikes/output/
-outputs/
+/outputs/
 
 # Office lock files and temporary PDFs
 ~$*
