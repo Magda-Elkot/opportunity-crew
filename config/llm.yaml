@@ -3,20 +3,30 @@
 #   OPPORTUNITY_CREW_MODEL            model for every role
 #   OPPORTUNITY_CREW_MODEL_<ROLE>     model for one role, e.g. OPPORTUNITY_CREW_MODEL_WRITING
 #   OPPORTUNITY_CREW_TEMPERATURE      temperature for every role
-# Model strings use CrewAI's "provider/model-id" format.
+# context_window is the model's context size in tokens. Set it for gateway models: CrewAI
+# cannot look it up for them and otherwise assumes 8,192, which would cut long postings.
+# reasoning_effort (none, low, medium, high) is optional. Extraction uses none: quoting facts
+# from a page needs no hidden reasoning, and reasoning tokens count against max_tokens.
+# Model strings are "provider/model-id". Providers: aimlapi (AI/ML API gateway, key
+# AIML_API_KEY), anthropic (ANTHROPIC_API_KEY), openai (OPENAI_API_KEY). AI/ML API model ids
+# carry their own vendor prefix, for example aimlapi/anthropic/claude-haiku-5.5.
 
 max_tokens_per_run: 200000
 
 roles:
   extraction:      # Profile Analyst, Scout, Verifier, Fit Analyst, Recruiter Scout
-    model: "anthropic/claude-haiku-5-5"
+    model: "aimlapi/anthropic/claude-haiku-5.5"
     temperature: 0.0
-    max_tokens: 2048
+    max_tokens: 4096
+    context_window: 200000
+    reasoning_effort: none
   writing:         # CV Tailor, Outreach Writer, Gap Coach
-    model: "anthropic/claude-sonnet-5-5"
+    model: "aimlapi/anthropic/claude-sonnet-5.5"
     temperature: 0.3
     max_tokens: 4096
+    context_window: 200000
   checking:        # Fact Checker
-    model: "anthropic/claude-sonnet-5-5"
+    model: "aimlapi/anthropic/claude-sonnet-5.5"
     temperature: 0.0
     max_tokens: 2048
+    context_window: 200000

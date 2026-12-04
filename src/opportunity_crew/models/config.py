@@ -167,6 +167,10 @@ class LlmRole(Strict):
     model: str = Field(pattern=r"^[\w.-]+/.+$", description="provider/model-id")
     temperature: float = Field(ge=0, le=2)
     max_tokens: int = Field(gt=0)
+    context_window: int | None = Field(
+        default=None, gt=0, description="tokens; set it when the client cannot look it up"
+    )
+    reasoning_effort: Literal["none", "low", "medium", "high"] | None = None
 
 
 class LlmConfig(Strict):

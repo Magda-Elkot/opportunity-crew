@@ -393,11 +393,8 @@ class DiscoveryService:
         if review.eligibility == "eligible":
             q = review.eligibility_quote or ""
             if not self.extractor.has_proof_term(q):
-                return (
-                    ("to_verify", None)
-                    if ex.eligibility == "eligible"
-                    else (ex.eligibility, ex.eligibility_quote)
-                )
+                # The agent's quote proves nothing; the rules' answer and quote stand.
+                return ex.eligibility, ex.eligibility_quote
             if ex.eligibility == "excluded" or ex.restriction_quotes:
                 return "to_verify", None
             return "eligible", q
@@ -463,11 +460,16 @@ class DiscoveryService:
             f"{p.title} at {p.company} ({p.eligibility.replace('_', ' ')}, fit {f.score:g}) {p.url}"
             for _, p, f in self.result.listed[:5]
         ]
+        counts = dict(self.result.counts)
+        tokens = getattr(self.tools.judge, "tokens", None)
+        if tokens is not None:
+            counts["agent_calls"] = len(tokens.calls)
+            counts["agent_tokens"] = tokens.used
         return RunReport(
             run_id=self.run_id,
             started_at=started_at,
             finished_at=datetime.now(UTC),
-            counts=dict(self.result.counts),
+            counts=counts,
             top_roles=top,
             problems=list(dict.fromkeys(problems))[:50],
             budget_used=self.tools.budget.usage_by_provider(),

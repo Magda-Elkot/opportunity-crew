@@ -12,12 +12,13 @@ from opportunity_crew.controllers.run_controller import (
     RunPaths,
     choose_judge,
     load_dotenv,
-    missing_llm_keys,
     run_discovery,
 )
 from opportunity_crew.flows.run_flow import RunFlow
+from opportunity_crew.models.config import LlmRole
 from opportunity_crew.models.posting import FitReport
 from opportunity_crew.services.config_loader import load_llm_config
+from opportunity_crew.services.llm_factory import build_llm, missing_llm_keys
 from opportunity_crew.services.store import Store
 
 LLM = ROOT / "config" / "llm.yaml"
@@ -43,15 +44,32 @@ def test_load_dotenv_keeps_existing_values(tmp_path: Path) -> None:
 
 def test_choose_judge() -> None:
     config = load_llm_config(LLM, env={})
-    assert missing_llm_keys(config, {}) == ["ANTHROPIC_API_KEY"]
+    assert missing_llm_keys(config.roles["extraction"].model, {}) == ["AIML_API_KEY"]
     judge, name = choose_judge(config, rules_only=False, env={})
     assert judge.name == "rules" and "no API key" in name and judge.problems
-    judge, _ = choose_judge(config, rules_only=False, env={"ANTHROPIC_API_KEY": "k"})
+    judge, _ = choose_judge(config, rules_only=False, env={"AIML_API_KEY": "k"})
     assert judge.name == "crew"
-    judge, name = choose_judge(config, rules_only=True, env={"ANTHROPIC_API_KEY": "k"})
+    judge, name = choose_judge(config, rules_only=True, env={"AIML_API_KEY": "k"})
     assert judge.name == "rules" and "asked for" in name
-    openai = load_llm_config(LLM, env={"OPPORTUNITY_CREW_MODEL": "openai/gpt-x"})
-    assert missing_llm_keys(openai, {}) == ["OPENAI_API_KEY"]
+    assert missing_llm_keys("openai/gpt-x", {}) == ["OPENAI_API_KEY"]
+    assert missing_llm_keys("anthropic/claude-x", {}) == ["ANTHROPIC_API_KEY"]
+    assert missing_llm_keys("ollama/llama3", {}) == []  # local, no key
+
+
+def test_build_llm_routes_gateway_models_to_its_endpoint() -> None:
+    role = LlmRole(
+        model="aimlapi/anthropic/claude-haiku-5.5",
+        temperature=0.0,
+        max_tokens=64,
+        context_window=200_000,
+        reasoning_effort="none",
+    )
+    llm = build_llm(role, env={"AIML_API_KEY": "k"})
+    assert llm.get_context_window_size() > 8192
+    assert llm.reasoning_effort == "none"
+    assert llm.model == "anthropic/claude-haiku-5.5"
+    assert str(llm.base_url).rstrip("/") == "https://api.aimlapi.com/v1"
+    assert llm.api_key == "k"
 
 
 def test_run_discovery_offline_with_example_config(tmp_path: Path, capsys) -> None:

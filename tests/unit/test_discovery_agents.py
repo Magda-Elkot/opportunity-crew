@@ -86,6 +86,12 @@ def test_review_guardrail_rejects(profile: SearchProfile, review: VerifierReview
     assert not ok and isinstance(message, str)
 
 
+def test_review_guardrail_accepts_number_words(profile: SearchProfile) -> None:
+    text = "You have two years of experience in support."
+    review = VerifierReview(eligibility="to_verify", experience_years_min=2, experience_quote=text)
+    assert t.review_guardrail(text, profile)(review)[0]
+
+
 def test_review_guardrail_rejects_other_types(profile: SearchProfile) -> None:
     assert not t.review_guardrail(TEXT, profile)("free text")[0]
 
@@ -175,6 +181,24 @@ def test_crew_judge_stops_at_token_cap(llm_config: LlmConfig, profile: SearchPro
     assert judge.assess(make_posting(), "CV", profile) is None  # 1200 used, cap 1000
     assert len(runner.calls) == 2
     assert any("token cap" in p for p in judge.problems)
+
+
+def test_crew_judge_builds_a_new_llm_per_task(llm_config: LlmConfig, profile: SearchProfile):
+    # CrewAI sums usage over an LLM object's life; reuse would count earlier calls again.
+    built: list[Any] = []
+
+    def builder(role: Any) -> Any:
+        from crewai import LLM
+
+        llm = LLM(model="openai/gpt-x", api_key="k")
+        built.append(llm)
+        return llm
+
+    fit = FitAssessment(score=70)
+    judge = CrewJudge(llm_config, TokenMeter(cap=10_000), FakeRunner([fit, fit]), builder)
+    judge.assess(make_posting(), "CV", profile)
+    judge.assess(make_posting(), "CV", profile)
+    assert len(built) == 2 and built[0] is not built[1]
 
 
 def test_crew_judge_triage(llm_config: LlmConfig, profile: SearchProfile) -> None:

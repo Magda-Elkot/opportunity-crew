@@ -93,19 +93,21 @@ class CrewJudge:
         self.tokens = tokens
         self.runner = runner
         self.problems: list[str] = []
-        self._agents: dict[str, Any] = {}
         self._llm_builder = llm_builder
 
     def _agent(self, name: str) -> Any:
-        if name not in self._agents:
-            role = self.llm_config.roles[AGENT_ROLES[name]]
-            builder = {
-                "scout": scout.build,
-                "verifier": verifier.build,
-                "fit_analyst": fit_analyst.build,
-            }
-            self._agents[name] = builder[name](self._llm_builder(role))
-        return self._agents[name]
+        """A new agent with a new LLM for every task.
+
+        CrewAI reports token usage summed over the life of an LLM object, so a reused agent
+        would report every earlier call again and the token cap would be reached too early.
+        """
+        role = self.llm_config.roles[AGENT_ROLES[name]]
+        builder = {
+            "scout": scout.build,
+            "verifier": verifier.build,
+            "fit_analyst": fit_analyst.build,
+        }
+        return builder[name](self._llm_builder(role))
 
     def _run(
         self,

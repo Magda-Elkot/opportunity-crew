@@ -32,6 +32,7 @@ def summary(outcome: RunOutcome) -> str:
         f"unreachable {c.get('unreachable', 0)}, no employer page {c.get('no_employer_page', 0)}",
         f"Listed {c.get('listed', 0)}, rejected {c.get('rejected', 0)}, "
         f"over limit {c.get('over_limit', 0)}",
+        f"Agent calls {c.get('agent_calls', 0)}, tokens {c.get('agent_tokens', 0)}",
         f"Credits used: {r.budget_used or 'none'}"
         + (f"; skipped: {', '.join(r.skipped_providers)}" if r.skipped_providers else ""),
     ]
