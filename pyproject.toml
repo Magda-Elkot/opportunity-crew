@@ -13,6 +13,9 @@ dependencies = [
     "pyyaml>=6",
 ]
 
+[project.scripts]
+opportunity-crew = "opportunity_crew.cli:main"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
@@ -36,3 +39,5 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests"]
+# CrewAI's own deprecation notices, raised inside the library.
+filterwarnings = ["ignore::DeprecationWarning:crewai.*"]

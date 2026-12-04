@@ -1,0 +1,104 @@
+"""Command line entry point: `opportunity-crew discover` and `opportunity-crew list`."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from opportunity_crew.controllers.run_controller import RunOutcome, RunPaths, run_discovery
+from opportunity_crew.services.store import Store
+
+
+def _paths(args: argparse.Namespace) -> RunPaths:
+    defaults = RunPaths()
+    return RunPaths(
+        profile=Path(args.profile) if args.profile else defaults.profile,
+        candidate=Path(args.candidate) if args.candidate else defaults.candidate,
+        llm=Path(args.llm) if args.llm else defaults.llm,
+        db=Path(args.db) if args.db else defaults.db,
+        cache=defaults.cache if not args.db else Path(args.db).with_name("cache.sqlite"),
+    )
+
+
+def summary(outcome: RunOutcome) -> str:
+    r, res = outcome.report, outcome.result
+    c = r.counts
+    lines = [
+        f"Run {r.run_id} ({outcome.judge}), profile {outcome.profile_path.name}",
+        f"Leads {c.get('leads', 0)}, title fit {c.get('title_fit', 0)}, "
+        f"new {c.get('title_fit', 0) - c.get('duplicates', 0)}, opened {c.get('triaged', 0)}, "
+        f"live {c.get('live', 0)}, closed {c.get('closed', 0)}, "
+        f"unreachable {c.get('unreachable', 0)}, no employer page {c.get('no_employer_page', 0)}",
+        f"Listed {c.get('listed', 0)}, rejected {c.get('rejected', 0)}, "
+        f"over limit {c.get('over_limit', 0)}",
+        f"Credits used: {r.budget_used or 'none'}"
+        + (f"; skipped: {', '.join(r.skipped_providers)}" if r.skipped_providers else ""),
+    ]
+    if res.listed:
+        lines.append("")
+        lines.append("Listed roles, best first:")
+        for pid, p, fit in res.listed:
+            pay = p.salary_text or "pay not stated"
+            lines.append(
+                f"  [{pid}] {p.title} at {p.company} | {p.eligibility.replace('_', ' ')} | "
+                f"{p.channel or 'channel not stated'} | {pay[:60]} | fit {fit.score:g}"
+            )
+            lines.append(f"       {p.url}")
+    if res.rejected:
+        lines.append("")
+        lines.append("Rejected after verification:")
+        for p, reason in res.rejected[:10]:
+            lines.append(f"  {p.title} at {p.company}: {reason}")
+    if r.problems:
+        lines.append("")
+        lines.append("Problems:")
+        lines.extend(f"  - {p}" for p in r.problems[:15])
+    return "\n".join(lines)
+
+
+def cmd_discover(args: argparse.Namespace) -> int:
+    outcome = run_discovery(_paths(args), rules_only=args.rules_only, use_flow=not args.no_flow)
+    print(summary(outcome))
+    return 0
+
+
+def cmd_list(args: argparse.Namespace) -> int:
+    db = _paths(args).db
+    if not db.exists():
+        print(f"No store yet at {db}. Run `opportunity-crew discover` first.")
+        return 1
+    with Store(db) as store:
+        for sp in store.list_postings():
+            p = sp.posting
+            fit = store.get_fit_report(sp.id)
+            score = f"fit {fit.score:g}" if fit else "no fit report"
+            print(
+                f"[{sp.id}] {sp.workflow_status:<12} {p.title} at {p.company} | "
+                f"{p.eligibility} | {score}\n      {p.url}"
+            )
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="opportunity-crew")
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name, func, help_text in (
+        ("discover", cmd_discover, "find, verify and rank roles"),
+        ("list", cmd_list, "list live roles in the store"),
+    ):
+        p = sub.add_parser(name, help=help_text)
+        p.add_argument("--profile", help="search profile YAML (default config/search_profile.yaml)")
+        p.add_argument("--candidate", help="candidate YAML (default config/candidate.yaml)")
+        p.add_argument("--llm", help="LLM config YAML (default config/llm.yaml)")
+        p.add_argument("--db", help="SQLite store (default data/opportunity_crew.sqlite)")
+        p.set_defaults(func=func)
+        if name == "discover":
+            p.add_argument("--rules-only", action="store_true", help="no agents, rules only")
+            p.add_argument("--no-flow", action="store_true", help="run steps without the Flow")
+    args = parser.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

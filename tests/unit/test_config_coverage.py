@@ -19,18 +19,6 @@ SRC = Path(__file__).resolve().parents[2] / "src" / "opportunity_crew"
 
 PENDING: dict[str, int] = {
     # path: phase that will read it
-    "SearchProfile.goal": 2,
-    "SearchProfile.role_families.name": 2,
-    "SearchProfile.role_families.priority_titles": 2,
-    "SearchProfile.eligibility.candidate_country": 2,
-    "SearchProfile.eligibility.proof_terms": 2,
-    "SearchProfile.eligibility.default_when_unclear": 2,
-    "SearchProfile.eligibility.exclude_when_restricted_elsewhere": 2,
-    "SearchProfile.shifts.tolerance": 2,
-    "SearchProfile.shifts.record_only": 2,
-    "SearchProfile.sources.ats": 2,
-    "SearchProfile.sources.boards": 2,
-    "SearchProfile.sources.forbidden_for_roles": 2,
     "SearchProfile.recruiters.per_run": 3,
     "SearchProfile.recruiters.allowed_public_sources": 3,
     "SearchProfile.recruiters.never": 3,
@@ -39,14 +27,9 @@ PENDING: dict[str, int] = {
     "SearchProfile.approvals.send_messages": 5,
     "SearchProfile.approvals.apply": 5,
     "CandidateConfig.name": 4,
-    "CandidateConfig.master_cv_path": 2,
     "CandidateConfig.contact.location": 4,
     "CandidateConfig.contact.phone": 4,
     "CandidateConfig.contact.email": 4,
-    "LlmConfig.max_tokens_per_run": 2,
-    "LlmConfig.roles.model": 2,
-    "LlmConfig.roles.temperature": 2,
-    "LlmConfig.roles.max_tokens": 2,
 }
 
 
@@ -96,7 +79,7 @@ def test_pending_entries_exist() -> None:
 
 
 def test_pending_phases_are_later() -> None:
-    assert all(phase >= 2 for phase in PENDING.values())
+    assert all(phase >= 3 for phase in PENDING.values())
 
 
 def test_every_other_field_is_read_by_code() -> None:
