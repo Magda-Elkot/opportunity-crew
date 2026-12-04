@@ -391,3 +391,33 @@ Small changes to the config and contracts in sections 7 and 8, needed to make th
 5. Posting workflow statuses: new, shortlisted, documents_ready, documents_approved, applied, interview, offer, rejected, archived. The system may only set `documents_ready`; every other change needs a person.
 6. `config/llm.yaml` groups agents into three roles (extraction, writing, checking) and sets `max_tokens_per_run`.
 7. ClaimLint checks tool names against a bundled vocabulary (`tools/data/tool_vocabulary.txt`) plus terms passed in per job ad, so tools the ad asks for but the candidate lacks are caught.
+
+### 2026-12-04: Phase 2 build notes and deviations
+
+1. Agents have no tools. The flow runs every tool and passes page and CV text to agents as data
+   inside tags. This is narrower than section 6 (Scout with `SearchTool`, Verifier with
+   `PageFetchTool`) and removes the "agent decides how many searches" weakness of section 3.1.
+2. The Scout triages leads instead of writing search queries. Queries are built by code from
+   `priority_titles`, the candidate country and the ATS domains, so the credit cost is known.
+3. New config fields: `sources.watchlist` (company boards read through free ATS APIs on every
+   run), `sources.web_search` and `budget.max_verifications_per_run`.
+   `eligibility.default_when_unclear` no longer accepts `eligible`.
+4. Board leads (Remotive, Remote OK) are listed only when the employer ATS page is found, from a
+   link in the board description or, with a Firecrawl key, one search. Boards with no free API
+   (remote-rocketship, built-in, wellfound) and Teamtailor are skipped and reported in the run
+   problems. Board pages are credited in each posting's evidence (`found_on`), as their terms ask.
+5. Code merges agent and rule answers and keeps the more careful one: "eligible" needs a quote
+   with a proof term, and the agent cannot lift a restriction the rules found. Pages that
+   address an AI reader get the `instructions_in_page` flag and stay at "to verify".
+6. Store additions: `fit_reports`, and `seen` for leads checked and not listed (closed, rejected,
+   no employer page after a paid search) so later runs do not pay for them again.
+7. Flow steps run in a worker thread, so the SQLite connections allow cross-thread use. Steps run
+   one at a time.
+8. The example profile's `excluded_titles` now holds seniority words (senior, lead, manager and
+   others), so 5+ year roles are dropped before any page is opened.
+
+Not done in Phase 2, to be decided:
+- The "matches the current manual results" check needs the current Excel tracker; not run yet.
+- The agents were not run against a live model: no API key was set. Agent code paths are tested
+  with a fake runner. The first keyed run should be compared with rules only on the same leads.
+- Stored live postings are not re-checked for closure. Proposed for Phase 5 with scheduling.

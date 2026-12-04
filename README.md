@@ -11,8 +11,9 @@ The full plan is in [docs/plan.md](docs/plan.md).
 | Phase | State |
 |---|---|
 | 0. Spike | Done |
-| 1. Foundations | Done, awaiting review |
-| 2. Discovery Crew | Not started |
+| 1. Foundations | Done |
+| 2. Discovery Crew | Done, awaiting review |
+| 3. Recruiter Crew | Not started |
 
 ## Setup
 
@@ -77,3 +78,60 @@ listed as pending for a later phase. The pending list must be empty by Phase 7.
 
 The real LibreOffice test is skipped when LibreOffice is not installed. Set
 `OPPORTUNITY_CREW_SOFFICE` if `soffice` is not on the PATH.
+
+## Phase 2: Discovery Crew
+
+Finds roles, opens the employer page for each, extracts fields with quotes, ranks them and
+stores them with a fit report. Nothing is sent or applied for.
+
+```bash
+cp config/search_profile.example.yaml config/search_profile.yaml   # then edit
+cp config/candidate.example.yaml config/candidate.yaml             # then edit
+uv run opportunity-crew discover               # agents if an API key is set, else rules only
+uv run opportunity-crew discover --rules-only  # no LLM calls at all
+uv run opportunity-crew list                   # live roles in the store, with fit scores
+```
+
+Without `config/search_profile.yaml` and `config/candidate.yaml` the example files are used.
+The store is `data/opportunity_crew.sqlite` (ignored by git); `--db` picks another file.
+
+### What a run does
+
+| Step | Done by | Notes |
+|---|---|---|
+| Collect leads | Code | Company boards in `sources.watchlist` (free ATS APIs), Remotive and Remote OK feeds (free, read once a day), and Firecrawl search for ATS postings when `FIRECRAWL_API_KEY` is set and `sources.web_search` is true |
+| Screen titles | Code | `TitleMatcher` against `role_families`; excluded titles never pass |
+| Deduplicate | Code | Against this run, stored postings and leads already checked (`seen` table) |
+| Triage | Scout agent | Picks which leads to open, at most `budget.max_verifications_per_run`. Rules only: best title match first |
+| Open employer page | Code | Free ATS API (Greenhouse, Lever, Ashby, Workable) first, a fresh paid scrape otherwise. A board page is never the employer page: a board lead is listed only if its employer ATS page is found |
+| Extract fields | Code, then Verifier agent | `EvidenceExtractor` finds eligibility, channel, experience, pay, shifts, flags and requirements with exact quotes. The Verifier can correct them, but its quotes must appear in the page, and code keeps the more careful eligibility answer |
+| Rank | Code | `Ranker` from Phase 1, cut to `budget.max_postings_per_run` |
+| Fit | Code, then Fit Analyst agent | Rule baseline from tools named in the requirements and the master CV; the agent replaces score and gaps, rule concerns are kept |
+| Store and report | Code | Postings, fit reports and a run log row. The summary is printed |
+
+Eligibility rules, in order: the job title is never evidence; a location field that names only
+other places restricts the role; a proof term counts only in a sentence about hiring or
+location; proof and restriction together give "to verify"; text addressed to an AI reader is
+ignored and caps the answer at "to verify".
+
+Agents have no tools. The flow calls the tools and passes page text to agents as data.
+When no API key is set for the model in `config/llm.yaml`, the run uses rules only and says so.
+`llm.yaml` `max_tokens_per_run` stops agent calls for the rest of the run once reached.
+
+### Phase 2 modules
+
+| Module | Does |
+|---|---|
+| `tools/ats.py` | Reads Greenhouse, Lever, Ashby and Workable public APIs. Closed only when the board answers and the job is missing; unreachable otherwise |
+| `tools/boards.py` | Remotive and Remote OK feeds, cached for the day (board terms limit calls) |
+| `tools/firecrawl.py` | Search and fresh scrapes (`maxAge: 0`), every call through `BudgetMeter`, cached for the day |
+| `tools/fetch.py` | `PageFetchTool`: free ATS API first, paid scrape otherwise, never a board page |
+| `tools/evidence.py` | `EvidenceExtractor`: rule-based fields with quotes |
+| `tools/title_match.py`, `tools/fit_rules.py` | Title screen and fit baseline |
+| `agents/`, `tasks/discovery_tasks.py`, `crews/discovery_crew.py` | Scout, Verifier, Fit Analyst; prompts, guardrails (quotes must be in the page), one-task crews |
+| `services/discovery.py` | The steps above, no Flow imports |
+| `flows/run_flow.py`, `controllers/run_controller.py`, `cli.py` | Flow, wiring from config, command line |
+
+`tests/evals/test_eligibility_eval.py` checks the rule-based eligibility step on 20 labelled,
+fictional cases: at least 90 percent agreement and no "eligible" on a posting labelled
+"excluded". All tests run without network or LLM.
