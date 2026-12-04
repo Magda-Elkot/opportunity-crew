@@ -11,7 +11,10 @@ role_families:
       - "Support engineer L1 to L2"
       - "API or integration support"
       - "Arabic technical support EMEA"
-    excluded_titles: ["software engineer", "data scientist", "ml engineer"]
+    # Whole words, case-insensitive. Seniority words keep 5+ year roles out before any page is opened.
+    excluded_titles: ["software engineer", "data scientist", "ml engineer", "sales",
+                      "account executive", "manager", "director", "head of", "principal",
+                      "staff", "senior", "sr", "lead", "architect"]
 
 experience:
   accept_years: [0, 3]       # inclusive range of required years that is accepted
@@ -40,6 +43,12 @@ sources:
   ats: [greenhouse, lever, ashby, workable, teamtailor]
   boards: ["remote-rocketship", "remotive", "built-in", "wellfound", "remote-ok"]
   forbidden_for_roles: [linkedin, indeed, glassdoor]
+  # Company boards read for free on every run (public ATS APIs, no key needed).
+  # Add the remote-friendly employers you want to watch. ats must be listed in sources.ats.
+  watchlist:
+    - { ats: greenhouse, board: gitlab }
+    - { ats: ashby, board: ashby }
+  web_search: true           # paid search (Firecrawl) for ATS postings, within the budget
 
 budget:
   credits_per_run: 25        # hard cap across all paid providers in one run
@@ -47,6 +56,7 @@ budget:
     firecrawl: 25
   on_empty: skip_provider    # skip_provider or stop_run
   max_postings_per_run: 10
+  max_verifications_per_run: 30   # employer pages opened per run (free ATS calls included)
 
 recruiters:
   per_run: [1, 3]

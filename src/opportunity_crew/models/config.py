@@ -42,7 +42,7 @@ class Experience(Strict):
 class EligibilityRules(Strict):
     candidate_country: str = Field(min_length=1)
     proof_terms: list[str] = Field(min_length=1)
-    default_when_unclear: Eligibility = "to_verify"
+    default_when_unclear: Literal["to_verify", "excluded"] = "to_verify"
     exclude_when_restricted_elsewhere: bool = True
 
 
@@ -72,10 +72,26 @@ class Shifts(Strict):
     record_only: bool = True
 
 
+class WatchedBoard(Strict):
+    """A company job board on a supported ATS, read for free on every run."""
+
+    ats: str = Field(min_length=1)
+    board: str = Field(min_length=1, description="Board token, e.g. 'examplecorp'")
+
+
 class Sources(Strict):
     ats: list[str] = []
     boards: list[str] = []
     forbidden_for_roles: list[str] = []
+    watchlist: list[WatchedBoard] = []
+    web_search: bool = True
+
+    @model_validator(mode="after")
+    def _watchlist_uses_listed_ats(self) -> Sources:
+        unknown = {w.ats for w in self.watchlist} - set(self.ats)
+        if unknown:
+            raise ValueError(f"watchlist uses ATS vendors not in sources.ats: {sorted(unknown)}")
+        return self
 
 
 class Budget(Strict):
@@ -83,6 +99,7 @@ class Budget(Strict):
     per_provider: dict[str, int] = {}
     on_empty: Literal["skip_provider", "stop_run"] = "skip_provider"
     max_postings_per_run: int = Field(gt=0)
+    max_verifications_per_run: int = Field(default=30, gt=0)
 
     @model_validator(mode="after")
     def _non_negative(self) -> Budget:

@@ -35,7 +35,9 @@ class Cache:
         """max_age_days=0 means only entries from today count as hits."""
         if max_age_days < 0:
             raise ValueError("max_age_days must be >= 0")
-        self._conn = sqlite3.connect(str(path))
+        # CrewAI runs Flow steps in a worker thread. Steps run one at a time, so one
+        # connection shared across threads is safe here.
+        self._conn = sqlite3.connect(str(path), check_same_thread=False)
         self._conn.executescript(_SCHEMA)
         self.max_age_days = max_age_days
         self._today = today

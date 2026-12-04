@@ -12,7 +12,7 @@ from typing import Literal, get_args
 from pydantic import BaseModel
 
 from opportunity_crew.models.package import TailoredPackage
-from opportunity_crew.models.posting import PostingStatus, VerifiedPosting
+from opportunity_crew.models.posting import FitReport, PostingStatus, VerifiedPosting
 from opportunity_crew.models.recruiter import OutreachDraft, RecruiterLead
 from opportunity_crew.models.run import RunReport
 from opportunity_crew.tools.dedupe import company_title_key, url_key
@@ -69,6 +69,17 @@ CREATE TABLE IF NOT EXISTS packages (
     found_by TEXT NOT NULL,
     found_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS fit_reports (
+    posting_id INTEGER PRIMARY KEY REFERENCES postings(id),
+    data TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS seen (
+    key TEXT PRIMARY KEY,
+    reason TEXT NOT NULL,
+    run_id TEXT NOT NULL,
+    seen_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS runs (
     run_id TEXT PRIMARY KEY,
     started_at TEXT NOT NULL,
@@ -99,7 +110,9 @@ def _now() -> str:
 class Store:
     def __init__(self, path: Path | str) -> None:
         self.path = path
-        self._conn = sqlite3.connect(str(path))
+        # CrewAI runs Flow steps in a worker thread. Steps run one at a time, so one
+        # connection shared across threads is safe here.
+        self._conn = sqlite3.connect(str(path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA foreign_keys = ON")
         self._conn.executescript(_SCHEMA)
@@ -239,6 +252,37 @@ class Store:
             for p in self.list_postings(status="live", workflow_status="shortlisted")
             if p.posting.found_by_system
         ]
+
+    # Fit reports --------------------------------------------------------------
+
+    def upsert_fit_report(self, report: FitReport) -> None:
+        if self.get_posting(report.posting_id) is None:
+            raise KeyError(f"no posting with id {report.posting_id}")
+        with self.transaction():
+            self._conn.execute(
+                "INSERT OR REPLACE INTO fit_reports (posting_id, data, updated_at) "
+                "VALUES (?, ?, ?)",
+                (report.posting_id, report.model_dump_json(), _now()),
+            )
+
+    def get_fit_report(self, posting_id: int) -> FitReport | None:
+        row = self._conn.execute(
+            "SELECT data FROM fit_reports WHERE posting_id = ?", (posting_id,)
+        ).fetchone()
+        return FitReport.model_validate_json(row["data"]) if row else None
+
+    # Seen leads (delta search) ------------------------------------------------
+
+    def mark_seen(self, keys: list[str], reason: str, run_id: str) -> None:
+        """Remember leads that were checked and not listed, so later runs skip them."""
+        with self.transaction():
+            self._conn.executemany(
+                "INSERT OR IGNORE INTO seen (key, reason, run_id, seen_at) VALUES (?, ?, ?, ?)",
+                [(k, reason, run_id, _now()) for k in keys],
+            )
+
+    def seen_keys(self) -> set[str]:
+        return {r["key"] for r in self._conn.execute("SELECT key FROM seen").fetchall()}
 
     # Packages -----------------------------------------------------------------
 
