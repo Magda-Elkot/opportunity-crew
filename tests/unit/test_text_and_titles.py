@@ -4,7 +4,14 @@ import pytest
 
 from opportunity_crew.models.config import SearchProfile
 from opportunity_crew.tools.title_match import TitleMatcher
-from opportunity_crew.utils.text import as_data, html_to_text, links_in, quote_in, sentences
+from opportunity_crew.utils.text import (
+    as_data,
+    html_to_text,
+    links_in,
+    quote_in,
+    repair_mojibake,
+    sentences,
+)
 
 
 def test_html_to_text_keeps_list_items_and_unescapes() -> None:
@@ -26,6 +33,17 @@ def test_quote_in_ignores_case_spacing_and_quote_marks() -> None:
     assert quote_in("we're hiring anywhere in emea", text)
     assert not quote_in("We hire in the US", text)
     assert not quote_in("", text)
+
+
+def test_quote_in_ignores_dash_style_and_markdown_escapes() -> None:
+    assert quote_in("3–6 years of experience", "You have 3-6 years of experience.")
+    assert quote_in("Egypt, EG - Remote", r"Location: Egypt, EG \- Remote (any location)")
+    assert not quote_in("36 years of experience", "You have 3-6 years of experience.")
+    garbled = "3–6 years of experience".encode().decode("cp1252")
+    assert garbled == "3â€“6 years of experience"
+    assert repair_mojibake(garbled) == "3–6 years of experience"
+    assert quote_in("3-6 years of experience", garbled)
+    assert repair_mojibake("Café, São Paulo") == "Café, São Paulo"
 
 
 def test_sentences_split_lines_and_bullets() -> None:

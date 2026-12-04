@@ -19,6 +19,7 @@ from opportunity_crew.models.discovery import (
     VerifierReview,
 )
 from opportunity_crew.models.posting import VerifiedPosting
+from opportunity_crew.tools.evidence import EvidenceExtractor
 from opportunity_crew.utils.text import as_data, quote_in
 
 Guardrail = Callable[[Any], tuple[bool, Any]]
@@ -161,7 +162,8 @@ def review_guardrail(text: str, profile: SearchProfile) -> Guardrail:
                 return False, f"{name} is not an exact quote from the posting: {quote[:80]}"
         if review.experience_years_min is not None:
             q = review.experience_quote or ""
-            if f"{review.experience_years_min:g}" not in q:
+            years = review.experience_years_min
+            if f"{years:g}" not in q and EvidenceExtractor.experience(q)[0] != years:
                 return False, "experience_years_min must appear in experience_quote"
         bad = {f.value for f in review.flags} - allowed_flags
         if bad:

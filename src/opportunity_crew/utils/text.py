@@ -73,8 +73,31 @@ def sentences(text: str) -> list[str]:
     return [s.strip(" -*•\t") for s in parts if s.strip(" -*•\t")]
 
 
+# UTF-8 text that was read as Windows-1252 somewhere upstream: "3â€“6 years" for "3–6 years".
+_MOJIBAKE = re.compile("[Â-ô][\u0080-¿Œ-Ÿˆ˜–-™]{1,3}")
+
+
+def repair_mojibake(text: str) -> str:
+    """Undo UTF-8 read as Windows-1252, run by run; runs that do not decode are kept."""
+
+    def fix(m: re.Match[str]) -> str:
+        try:
+            return m.group(0).encode("cp1252").decode("utf-8")
+        except UnicodeError:
+            return m.group(0)
+
+    return _MOJIBAKE.sub(fix, text)
+
+
+_MARKDOWN_ESCAPE = re.compile(r"\\([\\`*_{}\[\]()#+\-.!|>~])")
+_DASHES = re.compile("[‐-―−]")
+
+
 def normalise(text: str) -> str:
     """Lowercase, ASCII-folded, single-spaced text for loose quote matching."""
+    text = repair_mojibake(text)
+    text = _MARKDOWN_ESCAPE.sub(r"\1", text)  # scraped markdown writes "EG \- Remote"
+    text = _DASHES.sub("-", text)  # "3–6 years" and "3-6 years" are the same quote
     text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
     text = re.sub(r"[‘’“”'\"`]", "", text.lower())
     return " ".join(re.sub(r"[^a-z0-9+#$%/.,:-]+", " ", text).split())

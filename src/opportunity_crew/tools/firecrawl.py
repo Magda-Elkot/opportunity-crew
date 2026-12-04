@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from opportunity_crew.tools.budget import BudgetMeter
 from opportunity_crew.tools.cache import Cache
 from opportunity_crew.tools.http import Http
+from opportunity_crew.utils.text import repair_mojibake
 
 PROVIDER = "firecrawl"
 API = "https://api.firecrawl.dev/v2"
@@ -89,7 +90,8 @@ class Firecrawl:
         """Fetch one page fresh (maxAge 0). None means no result: unavailable or over budget."""
         cached = self.cache.get("firecrawl-scrape", url)
         if cached is not None:
-            return Scrape(**json.loads(cached))
+            data = json.loads(cached)
+            return Scrape(**{**data, "markdown": repair_mojibake(data["markdown"])})
         if not self.available:
             return None
         if not self.budget.spend(PROVIDER, SCRAPE_CREDITS, f"scrape: {url}"):
@@ -108,7 +110,7 @@ class Firecrawl:
         scrape = Scrape(
             url=url,
             status_code=int(meta.get("statusCode") or 0),
-            markdown=str(data.get("markdown") or ""),
+            markdown=repair_mojibake(str(data.get("markdown") or "")),
             title=str(meta.get("title") or ""),
         )
         self.cache.set("firecrawl-scrape", url, json.dumps(scrape.__dict__))

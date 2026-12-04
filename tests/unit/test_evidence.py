@@ -45,6 +45,8 @@ def ex(profile: SearchProfile) -> EvidenceExtractor:
         ("The salary range is for residents of the United States only.", "Remote", "to_verify"),
         # An interview step, not office work.
         ("Interview: virtual onsite, 120 minutes.", None, "to_verify"),
+        # A plain "Remote" entry: not tied to the city also listed.
+        ("You will reply to tickets.", "Remote; San Francisco (Remote)", "to_verify"),
     ],
 )
 def test_eligibility_rules(ex: EvidenceExtractor, text: str, location: str | None, expected: str):
@@ -52,6 +54,12 @@ def test_eligibility_rules(ex: EvidenceExtractor, text: str, location: str | Non
     assert decision == expected
     if decision == "eligible":
         assert quote
+
+
+@pytest.mark.parametrize("location", ["Acme (Remote)", "Acme", "Remote (Acme)"])
+def test_company_name_in_location_is_not_a_place(ex: EvidenceExtractor, location: str) -> None:
+    p = page("You will reply to tickets.", location, company="Acme")
+    assert ex.eligibility(p)[0] == "to_verify"
 
 
 def test_title_is_never_evidence(ex: EvidenceExtractor) -> None:

@@ -305,6 +305,12 @@ def _merge(service: DiscoveryService, ex: Extracted, review: VerifierReview | No
             VerifierReview(eligibility="eligible", eligibility_quote="This is a remote role."),
             "to_verify",
         ),
+        # Rules found proof, the agent agrees with a weaker quote: the rules' quote stands.
+        (
+            Extracted(eligibility="eligible", eligibility_quote="We hire in EMEA."),
+            VerifierReview(eligibility="eligible", eligibility_quote="This is a remote role."),
+            "eligible",
+        ),
         # Rules saw a restriction: the agent cannot lift it to eligible.
         (
             Extracted(

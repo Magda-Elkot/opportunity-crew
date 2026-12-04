@@ -176,14 +176,21 @@ class EvidenceExtractor:
             return "weak"
         return None
 
-    def _location_hit(self, location: str | None) -> _Hit | None:
+    def _location_hit(self, location: str | None, company: str | None = None) -> _Hit | None:
         if not location or not location.strip():
             return None
         quote = f"Location: {location.strip()}"
         if self.has_proof_term(location):
             return _Hit(quote, "proof")
         parts = [p.strip() for p in re.split(r"[;|/]", location) if p.strip()]
-        if parts and all(_PLAIN_REMOTE.match(p) for p in parts):
+        if company:
+            # Some boards put the company name in the location field: "Acme (Remote)".
+            name = re.compile(rf"\b{re.escape(company.strip())}\b", re.I)
+            parts = [
+                re.sub(r"\(\s*\)", "", name.sub("", p)).strip(" ,-()") or "Remote" for p in parts
+            ]
+        # One plain "Remote" entry means the role is not tied to the other places listed.
+        if parts and any(_PLAIN_REMOTE.match(p) for p in parts):
             return None
         # A location that names only other places restricts the role to them.
         return _Hit(quote, "strong")
@@ -192,7 +199,7 @@ class EvidenceExtractor:
         """(decision, quote, reason, proof quotes, restriction quotes)."""
         rules = self.profile.eligibility
         hits: list[_Hit] = []
-        loc = self._location_hit(page.location)
+        loc = self._location_hit(page.location, page.company)
         if loc:
             hits.append(loc)
         injected = False

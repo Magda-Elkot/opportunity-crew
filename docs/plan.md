@@ -417,7 +417,41 @@ Small changes to the config and contracts in sections 7 and 8, needed to make th
    others), so 5+ year roles are dropped before any page is opened.
 
 Not done in Phase 2, to be decided:
-- The "matches the current manual results" check needs the current Excel tracker; not run yet.
-- The agents were not run against a live model: no API key was set. Agent code paths are tested
-  with a fake runner. The first keyed run should be compared with rules only on the same leads.
 - Stored live postings are not re-checked for closure. Proposed for Phase 5 with scheduling.
+
+### 2026-12-04: Phase 2 closed: live agents and the manual-results check
+
+LLM provider. The agents run on Claude Haiku 5.5 through the AI/ML API gateway, an
+OpenAI-compatible endpoint (`https://api.aimlapi.com/v1`). Model strings in `llm.yaml` are
+`aimlapi/<vendor>/<model>`; the key is `AIML_API_KEY`. `anthropic/` and `openai/` model strings
+still work with their own keys. Two optional role fields were added: `context_window` (CrewAI
+cannot look it up for gateway models and assumes 8,192 tokens) and `reasoning_effort`
+(extraction uses `none`; hidden reasoning used up the output limit and failed calls).
+
+Fixes found by the first live runs:
+1. Token metering. CrewAI reports usage summed over an LLM object's life, and agents were reused,
+   so each call also counted every earlier call. The cap stopped the Verifier after about 8
+   postings. Agents and LLMs are now built per task; a review costs about 4,600 tokens.
+2. A location field holding the company name ("Confiant (Remote)") was read as another place,
+   and "Remote; San Francisco (Remote)" was read as San Francisco only. Both now give "to verify".
+3. Quote matching ignores dash style and markdown escapes, and repairs UTF-8 text read as
+   Windows-1252 ("3â€“6 years"). The experience guardrail accepts number words.
+4. When the agent says "eligible" with a quote that proves nothing, the rules' answer and quote
+   stand (before, a rules "eligible" was lowered to "to verify").
+
+Manual-results check. The 16 roles in the manual tracker (`data/Opportunity_Tracker.xlsx`) were
+run through the crew's verify step with agents on:
+- 15 pages opened (free ATS APIs for Ashby, Greenhouse and Workable; Firecrawl for 4 others).
+  The Manara posting is known only from a board with no free API, so no employer page was found.
+- 11 of 15 agree with the manual eligibility verdict. No role was marked eligible against the
+  manual verdict.
+- 2 are "to verify" where the manual run said eligible (Hercules, 99brightminds): more careful,
+  still listed for a person to check.
+- 2 are excluded where the manual run said "to verify" (two SupportYourApp roles whose location
+  field names only Ukraine or North Macedonia). This follows the rule that a location naming
+  only other places restricts the role. Set `eligibility.exclude_when_restricted_elsewhere` to
+  false to list such roles as "to verify" instead.
+- Cost: about 69,000 agent tokens for 15 reviews, about 4,600 each.
+
+A live discovery run with agents (example profile): 424 leads, 10 titles fit, 4 pages live, all
+4 correctly rejected as restricted to other regions, 16 Firecrawl credits within the cap.

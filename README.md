@@ -12,7 +12,7 @@ The full plan is in [docs/plan.md](docs/plan.md).
 |---|---|
 | 0. Spike | Done |
 | 1. Foundations | Done |
-| 2. Discovery Crew | Done, awaiting review |
+| 2. Discovery Crew | Done |
 | 3. Recruiter Crew | Not started |
 
 ## Setup
@@ -20,9 +20,19 @@ The full plan is in [docs/plan.md](docs/plan.md).
 Requires Python 3.11 to 3.13 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-uv sync
+uv sync --all-groups   # the app plus the dev and test tools (pytest, ruff)
 cp .env.example .env   # then fill in the keys you use
 ```
+
+Keys in `.env` (never committed):
+
+| Key | Needed for |
+|---|---|
+| `AIML_API_KEY` | The agents. `config/llm.yaml` uses Claude models through the AI/ML API gateway (`aimlapi/...` model strings). Set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` instead if `llm.yaml` names those providers. Without a key, runs use rules only. |
+| `FIRECRAWL_API_KEY` | Optional. Paid web search and scrapes, capped by `budget` in the search profile. Called through its REST API with `httpx`, so no Firecrawl package is installed. |
+
+Local data lives in `data/` (ignored by git): the SQLite store, the cache, and a copy of the
+manual `Opportunity_Tracker.xlsx` used to check results.
 
 ## Phase 0: spike
 
