@@ -59,9 +59,12 @@ budget:
   max_verifications_per_run: 30   # employer pages opened per run (free ATS calls included)
 
 recruiters:
-  per_run: [1, 3]
+  per_run: [1, 3]            # usable recruiters (checked or to verify) stored per run: [min, max]
+  # Read through search results only: LinkedIn and Instagram pages are never opened.
   allowed_public_sources: [web, linkedin_public_posts, instagram_public_posts]
+  # The system has no tool for any of these. The list can grow, never shrink.
   never: [login, message, connect, follow, paid_email_lookup, guess_email]
+  credits_per_run: 6         # held back from budget.credits_per_run for recruiter search
 
 style: { em_dashes: false, profile_links_in_cv: false }
 

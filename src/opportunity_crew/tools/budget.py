@@ -72,6 +72,21 @@ class BudgetMeter:
             self.skipped.add(provider)
         return allowed
 
+    def split(self, credits: int) -> BudgetMeter:
+        """Hold back credits for a later step: a new meter gets them, this one loses them.
+
+        The two meters together never pass the original run and provider caps, and spending
+        in one step cannot use up the other's share.
+        """
+        if not 0 <= credits <= self.run_cap - self.used():
+            raise ValueError(f"cannot split {credits} credits; {self.run_cap - self.used()} left")
+        child_caps = {p: min(cap, credits) for p, cap in self.provider_caps.items()}
+        self.run_cap -= credits
+        self.provider_caps = {
+            p: max(0, cap - child_caps[p]) for p, cap in self.provider_caps.items()
+        }
+        return BudgetMeter(run_cap=credits, provider_caps=child_caps, on_empty=self.on_empty)
+
     def guarded_call(
         self, provider: str, credits: int, purpose: str, call: Callable[[], R]
     ) -> R | None:

@@ -107,3 +107,23 @@ def test_llm_missing_role(tmp_path: Path) -> None:
     }
     with pytest.raises(ConfigError, match="missing llm roles"):
         load_llm_config(_write(tmp_path, data), env={})
+
+
+def test_recruiter_rules_are_checked(tmp_path: Path) -> None:
+    for change, match in (
+        ({"never": ["login"]}, "cannot drop"),
+        ({"allowed_public_sources": ["linkedin_profiles_scrape"]}, "allowed_public_sources"),
+        ({"allowed_public_sources": []}, "allowed_public_sources"),
+        ({"per_run": [3, 1]}, "per_run"),
+        ({"credits_per_run": 99}, "more than budget"),
+    ):
+        data = _example()
+        data["recruiters"].update(change)
+        with pytest.raises(ConfigError, match=match):
+            load_search_profile(_write(tmp_path, data))
+
+
+def test_example_recruiter_settings(profile: SearchProfile) -> None:
+    r = profile.recruiters
+    assert r.per_run == (1, 3) and r.credits_per_run == 6
+    assert "guess_email" in r.never

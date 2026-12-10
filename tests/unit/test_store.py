@@ -100,11 +100,71 @@ def test_recruiters_drafts_and_runs(store: Store) -> None:
     assert store.upsert_recruiter(lead.model_copy(update={"status": "checked"})) == rid
     assert store.list_recruiters()[0].lead.status == "checked"
 
-    store.add_outreach_draft(OutreachDraft(recruiter_id=rid, connection_note="Hi", message="Hello"))
+    draft = OutreachDraft(
+        recruiter_id=rid,
+        connection_note="Hi",
+        message="Hello",
+        found_by="opportunity-crew/run-test",
+        found_at=NOW,
+    )
+    store.add_outreach_draft(draft)
     assert store.list_outreach_drafts(rid)[0].connection_note == "Hi"
 
     store.add_run(RunReport(run_id="run-test", started_at=NOW, budget_used={"firecrawl": 3}))
     assert store.list_runs()[0].budget_used == {"firecrawl": 3}
+
+
+def _lead(**kw) -> RecruiterLead:
+    data = dict(
+        name="Sam Recruiter",
+        org="Example Talent",
+        profile_url="https://www.linkedin.com/in/sam-recruiter",
+        source_url="https://www.linkedin.com/posts/sam-recruiter_hiring-activity-1",
+        found_by="opportunity-crew/run-test",
+        found_at=NOW,
+    )
+    data.update(kw)
+    return RecruiterLead(**data)
+
+
+def _draft(rid: int) -> OutreachDraft:
+    return OutreachDraft(
+        recruiter_id=rid, connection_note="Hi", message="Hello", found_by="x", found_at=NOW
+    )
+
+
+def test_only_a_person_marks_a_recruiter_contacted(store: Store) -> None:
+    with pytest.raises(GuardrailError):
+        store.upsert_recruiter(_lead(status="contacted"))
+    rid = store.upsert_recruiter(_lead(status="checked"))
+    with pytest.raises(GuardrailError):
+        store.set_recruiter_status(rid, "contacted", actor="system")
+    store.set_recruiter_status(rid, "contacted", actor="human")
+    # A later run refreshes the record but keeps the person's status and the first finder.
+    store.upsert_recruiter(_lead(status="new", found_by="opportunity-crew/run-2"))
+    stored = store.get_recruiter(rid)
+    assert stored.lead.status == "contacted" and stored.lead.found_by == "opportunity-crew/run-test"
+    assert store.list_recruiters(status="contacted")[0].id == rid
+    with pytest.raises(KeyError):
+        store.set_recruiter_status(999, "rejected", actor="human")
+
+
+def test_drafts_only_for_checked_recruiters(store: Store) -> None:
+    rejected = store.upsert_recruiter(_lead(status="rejected"))
+    new = store.upsert_recruiter(_lead(profile_url="https://example.com/r/2", status="new"))
+    for rid in (rejected, new):
+        with pytest.raises(GuardrailError):
+            store.add_outreach_draft(_draft(rid))
+    with pytest.raises(KeyError):
+        store.add_outreach_draft(_draft(999))
+
+
+def test_recruiter_keys_cover_profile_and_post(store: Store) -> None:
+    store.upsert_recruiter(_lead())
+    assert store.recruiter_keys() == {
+        url_key("https://www.linkedin.com/in/sam-recruiter"),
+        url_key("https://www.linkedin.com/posts/sam-recruiter_hiring-activity-1"),
+    }
 
 
 def test_unknown_posting(store: Store) -> None:

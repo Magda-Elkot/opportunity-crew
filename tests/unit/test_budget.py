@@ -66,3 +66,24 @@ def test_every_attempt_is_logged() -> None:
 def test_negative_credits_rejected() -> None:
     with pytest.raises(ValueError):
         _meter().spend("firecrawl", -1, "x")
+
+
+def test_split_holds_credits_back_for_a_later_step() -> None:
+    meter = _meter()  # run 10, firecrawl 8, other 5
+    child = meter.split(4)
+    assert (child.run_cap, child.provider_caps) == (4, {"firecrawl": 4, "other": 4})
+    assert (meter.run_cap, meter.provider_caps) == (6, {"firecrawl": 4, "other": 1})
+    # The first step cannot spend the held-back share.
+    assert meter.spend("firecrawl", 4, "search")
+    assert not meter.spend("firecrawl", 1, "search")
+    assert child.spend("firecrawl", 4, "recruiter search")
+    assert meter.used() + child.used() <= 10
+    assert meter.used("firecrawl") + child.used("firecrawl") <= 8
+
+
+def test_split_cannot_exceed_what_is_left() -> None:
+    meter = _meter()
+    meter.spend("firecrawl", 7, "search")
+    with pytest.raises(ValueError):
+        meter.split(4)
+    assert meter.split(0).run_cap == 0

@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from opportunity_crew.models.package import TailoredPackage
 from opportunity_crew.models.posting import FitReport, PostingStatus, VerifiedPosting
-from opportunity_crew.models.recruiter import OutreachDraft, RecruiterLead
+from opportunity_crew.models.recruiter import OutreachDraft, RecruiterLead, RecruiterStatus
 from opportunity_crew.models.run import RunReport
 from opportunity_crew.tools.dedupe import company_title_key, url_key
 
@@ -32,6 +32,10 @@ Actor = Literal["human", "system"]
 
 # The system may only mark documents as ready. Every other move is a human decision.
 SYSTEM_ALLOWED_STATUSES: frozenset[str] = frozenset({"documents_ready"})
+# The system may file a recruiter as new, checked or rejected. Only a person marks contact.
+SYSTEM_RECRUITER_STATUSES: frozenset[str] = frozenset({"new", "checked", "rejected"})
+# Drafts are only kept for recruiters whose checks passed.
+DRAFT_RECRUITER_STATUSES: frozenset[str] = frozenset({"checked", "contacted"})
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS postings (
@@ -320,16 +324,24 @@ class Store:
     # Recruiters ---------------------------------------------------------------
 
     def upsert_recruiter(self, lead: RecruiterLead) -> int:
+        """Insert a recruiter, or refresh it if the profile URL is known.
+
+        A refresh keeps the original found_by and found_at, and a status a person set.
+        """
+        if lead.status not in SYSTEM_RECRUITER_STATUSES:
+            raise GuardrailError(f"only a human can set recruiter status '{lead.status}'")
         url = str(lead.profile_url)
         with self.transaction():
             row = self._conn.execute(
-                "SELECT id FROM recruiters WHERE profile_url = ?", (url,)
+                "SELECT id, status FROM recruiters WHERE profile_url = ?", (url,)
             ).fetchone()
             if row:
+                status = row["status"] if row["status"] == "contacted" else lead.status
                 self._conn.execute(
                     "UPDATE recruiters SET status = ?, data = json_set(?, '$.found_by', "
-                    "found_by, '$.found_at', found_at), updated_at = ? WHERE id = ?",
-                    (lead.status, lead.model_dump_json(), _now(), row["id"]),
+                    "found_by, '$.found_at', found_at, '$.status', ?), updated_at = ? "
+                    "WHERE id = ?",
+                    (status, lead.model_dump_json(), status, _now(), row["id"]),
                 )
                 return int(row["id"])
             cur = self._conn.execute(
@@ -346,14 +358,59 @@ class Store:
             )
             return int(cur.lastrowid or 0)
 
-    def list_recruiters(self) -> list[StoredRecruiter]:
-        rows = self._conn.execute("SELECT id, data FROM recruiters ORDER BY id").fetchall()
+    def list_recruiters(self, status: RecruiterStatus | None = None) -> list[StoredRecruiter]:
+        sql, args = "SELECT id, data FROM recruiters", []
+        if status is not None:
+            sql += " WHERE status = ?"
+            args.append(status)
+        rows = self._conn.execute(sql + " ORDER BY id", args).fetchall()
         return [
             StoredRecruiter(id=r["id"], lead=RecruiterLead.model_validate_json(r["data"]))
             for r in rows
         ]
 
+    def get_recruiter(self, recruiter_id: int) -> StoredRecruiter | None:
+        row = self._conn.execute(
+            "SELECT id, data FROM recruiters WHERE id = ?", (recruiter_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        return StoredRecruiter(id=row["id"], lead=RecruiterLead.model_validate_json(row["data"]))
+
+    def recruiter_keys(self) -> set[str]:
+        """Dedupe keys of every stored recruiter: profile URL and the post it was found on."""
+        rows = self._conn.execute(
+            "SELECT profile_url, json_extract(data, '$.source_url') AS source FROM recruiters"
+        ).fetchall()
+        return {url_key(r["profile_url"]) for r in rows} | {
+            url_key(r["source"]) for r in rows if r["source"]
+        }
+
+    def set_recruiter_status(
+        self, recruiter_id: int, status: RecruiterStatus, actor: Actor
+    ) -> None:
+        if status not in get_args(RecruiterStatus):
+            raise ValueError(f"unknown recruiter status: {status}")
+        if actor != "human" and status not in SYSTEM_RECRUITER_STATUSES:
+            raise GuardrailError(f"only a human can set recruiter status '{status}'")
+        with self.transaction():
+            cur = self._conn.execute(
+                "UPDATE recruiters SET status = ?, data = json_set(data, '$.status', ?), "
+                "updated_at = ? WHERE id = ?",
+                (status, status, _now(), recruiter_id),
+            )
+            if cur.rowcount == 0:
+                raise KeyError(f"no recruiter with id {recruiter_id}")
+
     def add_outreach_draft(self, draft: OutreachDraft) -> int:
+        """Store a draft. Refused unless the recruiter is checked (or a person made contact)."""
+        stored = self.get_recruiter(draft.recruiter_id)
+        if stored is None:
+            raise KeyError(f"no recruiter with id {draft.recruiter_id}")
+        if stored.lead.status not in DRAFT_RECRUITER_STATUSES:
+            raise GuardrailError(
+                f"drafts are only kept for checked recruiters, not '{stored.lead.status}'"
+            )
         with self.transaction():
             cur = self._conn.execute(
                 "INSERT INTO outreach_drafts (recruiter_id, data, created_at) VALUES (?, ?, ?)",

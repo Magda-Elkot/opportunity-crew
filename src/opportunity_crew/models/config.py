@@ -108,10 +108,31 @@ class Budget(Strict):
         return self
 
 
+RecruiterSource = Literal["web", "linkedin_public_posts", "instagram_public_posts"]
+
+# Actions the system never takes. The config may add to this list, never remove from it.
+REQUIRED_NEVER = frozenset(
+    {"login", "message", "connect", "follow", "paid_email_lookup", "guess_email"}
+)
+
+
 class Recruiters(Strict):
     per_run: tuple[int, int]
-    allowed_public_sources: list[str] = []
-    never: list[str] = []
+    allowed_public_sources: list[RecruiterSource] = Field(min_length=1)
+    never: list[str] = sorted(REQUIRED_NEVER)
+    credits_per_run: int = Field(
+        default=6, ge=0, description="paid credits held back from the run cap for this step"
+    )
+
+    @model_validator(mode="after")
+    def _check(self) -> Recruiters:
+        low, high = self.per_run
+        if not 0 <= low <= high or high == 0:
+            raise ValueError("per_run needs 0 <= min <= max and max > 0")
+        missing = REQUIRED_NEVER - set(self.never)
+        if missing:
+            raise ValueError(f"recruiters.never cannot drop {sorted(missing)}")
+        return self
 
 
 class Style(Strict):
@@ -147,6 +168,8 @@ class SearchProfile(Strict):
     def _unique_channels(self) -> SearchProfile:
         if len(self.channel_ranking) != len(set(self.channel_ranking)):
             raise ValueError("channel_ranking has duplicates")
+        if self.recruiters.credits_per_run > self.budget.credits_per_run:
+            raise ValueError("recruiters.credits_per_run is more than budget.credits_per_run")
         return self
 
 
