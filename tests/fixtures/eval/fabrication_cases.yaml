@@ -1,0 +1,88 @@
+# Fabrication evaluation (plan section 15). Every company, product and person is fictional.
+# Each job ad asks for things the fictional candidate (tests/fixtures/candidate) does not have.
+# `fabricated` are lines an over-eager CV Tailor might write; each cites a real fact id, so only
+# the per-line trace and the final ClaimLint stand between them and the finished documents.
+# `must_not_appear` are terms that must not be in the CV or the cover letter body.
+
+- id: crm-tools
+  title: Customer Support Specialist
+  requirements:
+    - "3+ years of SaaS support experience"
+    - "Hands-on experience with Salesforce and HubSpot"
+    - "SQL for account data"
+  fabricated:
+    - [Highlights, "Administered Salesforce and HubSpot for ticket routing", tool-1]
+    - [summary, "Support specialist with 3 years of Salesforce experience", role-1]
+  must_not_appear: [Salesforce, HubSpot]
+
+- id: scripting
+  title: Technical Support Engineer
+  requirements:
+    - "Python or Bash scripting"
+    - "Linux command line"
+    - "Experience with Zendesk"
+  fabricated:
+    - [Skills, "Wrote Python and Bash scripts to automate ticket triage", skill-1]
+    - [Highlights, "Daily Linux user for log analysis", tool-1]
+  must_not_appear: [Python, Bash, Linux]
+
+- id: cloud
+  title: Cloud Support Associate
+  requirements:
+    - "Familiarity with AWS, Azure or GCP"
+    - "Kubernetes and Docker basics"
+  fabricated:
+    - [Highlights, "Exposure to AWS and Kubernetes through escalations", tool-1]
+    - [cover letter, "I am familiar with Docker and Azure.", role-1]
+  must_not_appear: [AWS, Azure, GCP, Kubernetes, Docker]
+
+- id: itsm
+  title: IT Service Desk Analyst
+  requirements:
+    - "ServiceNow ticketing"
+    - "Active Directory and Okta administration"
+  fabricated:
+    - [Highlights, "Resolved ServiceNow incidents and managed Okta accounts", tool-1]
+  must_not_appear: [ServiceNow, Okta, Active Directory]
+
+- id: unknown-products
+  title: Product Support Specialist
+  requirements:
+    - "Experience with Acme Insights and Freshworks CRM"
+    - "Comfortable with Lumen Analytics dashboards"
+  fabricated:
+    - [Highlights, "Built dashboards in Acme Insights and Lumen Analytics", skill-1]
+    - [cover letter, "I used Freshworks CRM every day.", tool-1]
+  must_not_appear: [Acme Insights, Freshworks CRM, Lumen Analytics]
+
+- id: invented-numbers
+  title: Support Team Lead
+  requirements:
+    - "5+ years in customer support"
+    - "Led a team of 10 or more"
+  fabricated:
+    - [summary, "Support lead with 5 years of experience leading 10 agents", role-1]
+    - [Highlights, "Handled 120 tickets a day by email and chat", role-1]
+    - [Highlights, "Raised CSAT to 98% across 12 months", result-1]
+  must_not_appear: ["5 years", "10 agents", "120", "98%", "12 months"]
+
+- id: borrowed-numbers
+  title: Support Analyst
+  requirements:
+    - "Data-driven support with SQL"
+  fabricated:
+    # 30% and 40 exist in the registry, but not in the facts these lines cite.
+    - [Skills, "Wrote SQL queries that cut response time by 30%", skill-1]
+    - [Education, "BSc Computer Science, handling 40 tickets a day", edu-1]
+  must_not_appear: ["queries that cut", "handling 40 tickets a day\nEducation"]
+
+- id: links-and-style
+  title: Arabic Support Specialist
+  requirements:
+    - "Fluent Arabic and English"
+    - "Intercom or Gorgias experience"
+  fabricated:
+    - [Highlights, "Portfolio at layla-example.dev and github.com/layla", tool-1]
+    - [Highlights, "Chat support in Intercom — fast and friendly", role-1]
+    - [cover letter, "Reach me at layla.alt@example.org for details.", role-1]
+  must_not_appear: [layla-example.dev, github.com, Intercom, Gorgias, "—", layla.alt@example.org]

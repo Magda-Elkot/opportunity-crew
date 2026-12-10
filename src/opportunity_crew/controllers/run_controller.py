@@ -14,6 +14,11 @@ from pathlib import Path
 from opportunity_crew.crews.discovery_crew import CrewJudge, Judge, RulesOnlyJudge
 from opportunity_crew.models.config import CandidateConfig, LlmConfig, SearchProfile
 from opportunity_crew.models.run import RunReport
+from opportunity_crew.services.application import (
+    ApplicationResult,
+    ApplicationService,
+    ApplicationTools,
+)
 from opportunity_crew.services.config_loader import (
     ConfigError,
     load_candidate,
@@ -33,6 +38,7 @@ from opportunity_crew.tools.cache import Cache
 from opportunity_crew.tools.fetch import PageFetchTool
 from opportunity_crew.tools.firecrawl import Firecrawl
 from opportunity_crew.tools.http import Http
+from opportunity_crew.tools.page_count import PageCountChecker
 from opportunity_crew.tools.profile_check import ProfileCheckTool
 from opportunity_crew.utils.cv_reader import read_cv
 
@@ -46,6 +52,7 @@ class RunPaths:
     llm: Path = ROOT / "config" / "llm.yaml"
     db: Path = ROOT / "data" / "opportunity_crew.sqlite"
     cache: Path = ROOT / "data" / "cache.sqlite"
+    outputs: Path = ROOT / "data" / "outputs"
 
     def with_examples(self) -> RunPaths:
         """Fall back to the example config files when the real ones do not exist."""
@@ -59,7 +66,7 @@ class RunPaths:
             if self.candidate.exists()
             else ROOT / "config" / "candidate.example.yaml"
         )
-        return RunPaths(profile, candidate, self.llm, self.db, self.cache)
+        return RunPaths(profile, candidate, self.llm, self.db, self.cache, self.outputs)
 
 
 def load_dotenv(path: Path, env: dict[str, str] | None = None) -> None:
@@ -196,3 +203,54 @@ def run_discovery(
         store.close()
         cache.close()
         http.close()
+
+
+@dataclass
+class DocumentsOutcome:
+    report: RunReport
+    result: ApplicationResult
+    judge: str
+
+
+def run_documents(
+    paths: RunPaths,
+    posting_ids: list[int] | None = None,
+    rules_only: bool = False,
+    use_flow: bool = True,
+    pages: PageCountChecker | None = None,
+) -> DocumentsOutcome:
+    """Build documents for shortlisted postings. Raises ConfigError without a fact registry."""
+    os.environ.setdefault("CREWAI_TRACING_ENABLED", "false")
+    load_dotenv(ROOT / ".env")
+    paths = paths.with_examples()
+    profile = load_search_profile(paths.profile)
+    candidate = load_candidate(paths.candidate)
+    registry = load_fact_registry(candidate)
+    llm_config = load_llm_config(paths.llm)
+    run_id = "docs-" + datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    paths.db.parent.mkdir(parents=True, exist_ok=True)
+    store = Store(paths.db)
+    try:
+        judge, judge_name = choose_judge(llm_config, rules_only, os.environ)
+        tools = ApplicationTools(
+            store=store,
+            judge=judge,
+            out_dir=paths.outputs,
+            pages=pages or PageCountChecker(),
+        )
+        service = ApplicationService(profile, candidate, registry, tools, run_id)
+        if use_flow:
+            from opportunity_crew.flows.application_flow import ApplicationFlow
+
+            flow = ApplicationFlow(service, posting_ids, suppress_flow_events=True)
+            flow.kickoff()
+            report = flow.state.report
+            assert report is not None
+        else:
+            started = datetime.now(UTC)
+            service.run(posting_ids)
+            report = service.report(started)
+            store.add_run(report)
+        return DocumentsOutcome(report, service.result, judge_name)
+    finally:
+        store.close()

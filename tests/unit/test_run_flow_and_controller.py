@@ -199,3 +199,61 @@ def test_store_fit_reports_and_seen(tmp_path: Path) -> None:
         store.mark_seen(["url:a", "ct:b"], "closed", "run-1")
         store.mark_seen(["url:a"], "other", "run-2")
         assert store.seen_keys() == {"url:a", "ct:b"}
+
+
+def test_shortlist_then_documents(tmp_path: Path, capsys, offline) -> None:
+    from fakes import fake_pdf_converter
+
+    from opportunity_crew.controllers.run_controller import run_documents
+    from opportunity_crew.tools.page_count import PageCountChecker
+
+    db = tmp_path / "crew.sqlite"
+    with Store(db) as store:
+        pid = store.upsert_posting(make_posting(requirements=["Zendesk", "Salesforce"]))
+    assert cli.main(["shortlist", str(pid), "999", "--db", str(db)]) == 1  # 999 does not exist
+    assert f"[{pid}] shortlisted: Technical Support Engineer" in capsys.readouterr().out
+    paths = RunPaths(
+        profile=tmp_path / "missing.yaml",
+        candidate=tmp_path / "missing.yaml",
+        llm=LLM,
+        db=db,
+        cache=tmp_path / "cache.sqlite",
+        outputs=tmp_path / "outputs",
+    )
+    for use_flow in (True, False):
+        outcome = run_documents(
+            paths,
+            rules_only=True,
+            use_flow=use_flow,
+            pages=PageCountChecker(fake_pdf_converter(1)),
+        )
+        if use_flow:
+            assert outcome.report.counts["packages"] == 1
+            assert outcome.result.built[0].package.cv_path.parent.parent == tmp_path / "outputs"
+        else:  # the posting is documents_ready now: nothing left to build
+            assert outcome.result.built == []
+    with Store(db) as store:
+        assert store.get_posting(pid).workflow_status == "documents_ready"
+        # Two runs in the same second share an id, so there are one or two log rows.
+        assert {r.run_id[:5] for r in store.list_runs()} == {"docs-"}
+    assert cli.main(["shortlist", str(pid), "--undo", "--db", str(db)]) == 0
+    assert "new: Technical Support Engineer" in capsys.readouterr().out
+    # A role further along is never reset by shortlist.
+    with Store(db) as store:
+        store.set_workflow_status(pid, "applied", actor="human")
+    assert cli.main(["shortlist", str(pid), "--db", str(db)]) == 1
+    assert cli.main(["shortlist", str(pid), "--undo", "--db", str(db)]) == 1
+    assert "not changed: it is applied" in capsys.readouterr().out
+    with Store(db) as store:
+        assert store.get_posting(pid).workflow_status == "applied"
+
+
+def test_cli_documents(tmp_path: Path, capsys, offline) -> None:
+    db = tmp_path / "crew.sqlite"
+    with Store(db) as store:
+        pid = store.upsert_posting(make_posting())
+        store.set_workflow_status(pid, "shortlisted", actor="human")
+    assert cli.main(["documents", "--db", str(db), "--rules-only", "--no-flow"]) == 0
+    out = capsys.readouterr().out
+    assert "packages 1" in out and "CV:" in out and "Check both documents" in out
+    assert (tmp_path / "outputs").is_dir()  # next to the store, not in the repo

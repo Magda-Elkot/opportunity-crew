@@ -112,3 +112,21 @@ RESTRICTED_HTML = (
 COMPANY_BLURB_HTML = (
     "<p>Our teams span Europe, the Middle East and Africa.</p><p>You will reply to tickets.</p>"
 )
+
+
+def fake_pdf_converter(pages: int):
+    """A PageCountChecker converter that writes a PDF of `pages` blank A4 pages."""
+    from pathlib import Path
+
+    from pypdf import PdfWriter
+
+    def convert(docx: Path, out_dir: Path) -> Path:
+        writer = PdfWriter()
+        for _ in range(pages):
+            writer.add_blank_page(width=595.28, height=841.89)
+        pdf = out_dir / (docx.stem + ".pdf")
+        with pdf.open("wb") as fh:
+            writer.write(fh)
+        return pdf
+
+    return convert

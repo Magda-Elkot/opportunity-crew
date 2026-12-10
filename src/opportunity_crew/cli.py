@@ -1,4 +1,4 @@
-"""Command line: `opportunity-crew discover`, `list` and `recruiters`."""
+"""Command line: `discover`, `list`, `recruiters`, `shortlist` and `documents`."""
 
 from __future__ import annotations
 
@@ -6,8 +6,14 @@ import argparse
 import sys
 from pathlib import Path
 
-from opportunity_crew.controllers.run_controller import RunOutcome, RunPaths, run_discovery
-from opportunity_crew.services.store import Store
+from opportunity_crew.controllers.run_controller import (
+    RunOutcome,
+    RunPaths,
+    run_discovery,
+    run_documents,
+)
+from opportunity_crew.services.config_loader import ConfigError
+from opportunity_crew.services.store import GuardrailError, Store
 
 
 def _paths(args: argparse.Namespace) -> RunPaths:
@@ -18,6 +24,7 @@ def _paths(args: argparse.Namespace) -> RunPaths:
         llm=Path(args.llm) if args.llm else defaults.llm,
         db=Path(args.db) if args.db else defaults.db,
         cache=defaults.cache if not args.db else Path(args.db).with_name("cache.sqlite"),
+        outputs=defaults.outputs if not args.db else Path(args.db).parent / "outputs",
     )
 
 
@@ -132,6 +139,74 @@ def cmd_recruiters(args: argparse.Namespace) -> int:
     return 0
 
 
+# A role further along (approved, applied, interview...) is never reset by `shortlist`.
+_SHORTLIST_FROM = {"new", "documents_ready"}
+_UNDO_FROM = {"shortlisted", "documents_ready"}
+
+
+def cmd_shortlist(args: argparse.Namespace) -> int:
+    """A person shortlists roles: the gate before documents are built.
+
+    Shortlisting a documents_ready role again builds its documents afresh on the next run.
+    """
+    db = _paths(args).db
+    if not db.exists():
+        print(f"No store yet at {db}. Run `opportunity-crew discover` first.")
+        return 1
+    status = "new" if args.undo else "shortlisted"
+    code = 0
+    with Store(db) as store:
+        for pid in args.ids:
+            stored = store.get_posting(pid)
+            if stored is None:
+                print(f"[{pid}] no such posting")
+                code = 1
+                continue
+            allowed = _UNDO_FROM if args.undo else _SHORTLIST_FROM
+            if stored.workflow_status not in allowed:
+                print(f"[{pid}] not changed: it is {stored.workflow_status}")
+                code = 1
+                continue
+            store.set_workflow_status(pid, status, actor="human")
+            p = stored.posting
+            print(f"[{pid}] {status}: {p.title} at {p.company}")
+    return code
+
+
+def cmd_documents(args: argparse.Namespace) -> int:
+    try:
+        outcome = run_documents(
+            _paths(args),
+            posting_ids=args.posting or None,
+            rules_only=args.rules_only,
+            use_flow=not args.no_flow,
+        )
+    except (ConfigError, GuardrailError) as exc:
+        print(f"Documents not built: {exc}")
+        return 1
+    r, res = outcome.report, outcome.result
+    print(f"Run {r.run_id} ({outcome.judge})")
+    print(
+        f"Shortlisted {r.counts.get('shortlisted', 0)}, packages {r.counts.get('packages', 0)}, "
+        f"lines removed by checks {r.counts.get('lines_removed', 0)}, "
+        f"cut for length {r.counts.get('lines_cut_for_length', 0)}"
+    )
+    for b in res.built:
+        pkg = b.package
+        print(f"\n[{b.posting_id}] {b.title} at {b.company} ({b.writer}, {b.page_fit})")
+        print(f"  CV:           {pkg.cv_path}")
+        print(f"  Cover letter: {pkg.cover_letter_path}")
+        print(f"  {pkg.analysis}")
+        for alert in pkg.gap_alerts:
+            print(f"  Alert: {alert}")
+        print("  Check both documents against your master CV before you send them.")
+    if r.problems:
+        print("\nProblems:")
+        for p in r.problems[:15]:
+            print(f"  - {p}")
+    return 0
+
+
 def _tri(value: bool | None) -> str:
     return "unknown" if value is None else ("yes" if value else "no")
 
@@ -143,6 +218,8 @@ def main(argv: list[str] | None = None) -> int:
         ("discover", cmd_discover, "find, verify and rank roles"),
         ("list", cmd_list, "list live roles in the store"),
         ("recruiters", cmd_recruiters, "list recruiters, their checks and outreach drafts"),
+        ("shortlist", cmd_shortlist, "shortlist roles by id (your decision, the documents gate)"),
+        ("documents", cmd_documents, "build CV and cover letter for shortlisted roles"),
     ):
         p = sub.add_parser(name, help=help_text)
         p.add_argument("--profile", help="search profile YAML (default config/search_profile.yaml)")
@@ -156,6 +233,13 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument(
                 "--skip-recruiters", action="store_true", help="roles only, no recruiter search"
             )
+        if name == "shortlist":
+            p.add_argument("ids", type=int, nargs="+", help="posting ids from `list`")
+            p.add_argument("--undo", action="store_true", help="move back to new")
+        if name == "documents":
+            p.add_argument("--posting", type=int, action="append", help="only this id (repeat)")
+            p.add_argument("--rules-only", action="store_true", help="no agents, rules only")
+            p.add_argument("--no-flow", action="store_true", help="run without the Flow")
         if name == "recruiters":
             p.add_argument(
                 "--status", choices=["new", "checked", "rejected", "contacted"], help="filter"

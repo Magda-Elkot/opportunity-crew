@@ -490,3 +490,38 @@ Not done in Phase 3, to be decided:
   result titles follow common search result formats and are not yet checked on real results.
 - The organisation check could also read the organisation's own site for fee statements
   (1 credit). Left out to keep the credit cost at 2 per recruiter.
+
+### 2026-12-10: Phase 4 build notes and deviations
+
+1. Agents have no tools, as before. The CV Tailor writes a `CvDraft` in which every line (CV and
+   cover letter body) cites fact ids. The cover letter greeting, opening sentence and sign-off
+   are written by code.
+2. New deterministic check, `ClaimTracer`: each line is linted against only the facts it cites,
+   which is stricter than `ClaimLint` on the whole registry. A failing line is removed and
+   logged, never rewritten.
+3. The Fact Checker reviews agent-written lines only (rule-based lines are copied facts) and can
+   only remove lines. If it cannot run, agent lines stay only when at least 60 percent of their
+   content words come from their cited facts.
+4. Terms a document must not claim: the tool vocabulary plus names the ad writes in capitals
+   mid-sentence ("experience with Acme Insights"), minus the company and title. This catches
+   products outside the vocabulary. False positives only remove agent lines; rule-based lines
+   cite facts that contain their own words, so they always pass.
+5. Gap Coach is code, not an agent, and uses no search credits: a gap becomes an alert only when
+   other live postings in the store ask for it too. Section 6 planned a `SearchTool`-backed
+   agent; the store already holds verified comparable postings.
+6. One-page fit: three layouts (10.5, 10, 9.5 pt), then the line least relevant to the ad is cut
+   from Highlights, Skills, Certifications or Languages, never Experience or Education. A CV that
+   still does not fit is not stored. Without LibreOffice the package is built and its analysis
+   says the page count was not checked.
+7. A final `ClaimLint` reads the finished DOCX files back. Any violation: no package, and the
+   files are deleted.
+8. Documents are refused unless the fact registry is `confirmed: true` (section 11: the person
+   confirms the registry once).
+9. New commands: `shortlist` (the person's gate, with `--undo`) and `documents`. Approving
+   documents and the approvals config stay in Phase 5 with the UI.
+10. `CvLine` text is capped at 800 characters: rule-based lines copy facts, which can be long.
+
+Not done in Phase 4, to be decided:
+- No run with agents yet: it needs an API key and a real shortlisted role. The CV Tailor and
+  Fact Checker prompts are unproven on a live model.
+- The cover letter is not page-checked (at most four short paragraphs).

@@ -14,7 +14,8 @@ The full plan is in [docs/plan.md](docs/plan.md).
 | 1. Foundations | Done |
 | 2. Discovery Crew | Done |
 | 3. Recruiter Crew | Built; waiting for a live run (needs `FIRECRAWL_API_KEY`) |
-| 4. Application Crew | Not started |
+| 4. Application Crew | Built; waiting for a run with agents on a real shortlisted role |
+| 5. UI and scheduling | Not started |
 
 ## Setup
 
@@ -197,3 +198,57 @@ recruiters stay `new` and get no draft.
 scam-style, 4 to verify). Targets: no scam-style case marked `checked`, no legitimate case
 `rejected`, at least 85 percent agreement. The rules agree on 17 of 18; the miss is a
 legitimate agency named by a third-party scam warning, which goes to `new` for a person to check.
+
+## Phase 4: Application Crew
+
+Builds a tailored CV and cover letter for roles you shortlist. Nothing is applied for: the
+documents wait for you to check against your master CV and send yourself.
+
+```bash
+uv run opportunity-crew list                     # find the role ids
+uv run opportunity-crew shortlist 3 7            # your decision: the gate before documents
+uv run opportunity-crew documents                # every shortlisted role
+uv run opportunity-crew documents --posting 3    # one role
+uv run opportunity-crew documents --rules-only   # no LLM: facts copied word for word
+uv run opportunity-crew shortlist 3 --undo       # back to new
+```
+
+Documents go to `data/outputs/<id>-<company>-<run>/` (ignored by git). Each build is a new
+folder, so earlier documents are never overwritten. Shortlisting a role with documents ready
+builds them afresh; `shortlist` never resets a role you approved, applied for or closed. The fact registry must be confirmed
+(`confirmed: true` in the registry file) before any document is built.
+
+### What the documents step does
+
+| Step | Done by | Notes |
+|---|---|---|
+| Select | Code (store) | Only shortlisted, live roles that this system found |
+| Draft | CV Tailor agent, or rules | Every line of the CV and cover letter body cites fact ids. Rules copy facts word for word, ordered by how well they match the ad |
+| Trace | Code (`ClaimTracer`) | Each line is checked with `ClaimLint` against only the facts it cites: a number or tool from another fact, a tool the ad names that the candidate lacks, a link, an email or an em dash removes the line |
+| Fact Check | Fact Checker agent | Agent-written lines only. It can remove lines (added scope, seniority, duties), never add them. If it cannot run, agent lines stay only when most of their words come from the cited facts |
+| Fit one page | Code (`DocxBuilder`, `PageCountChecker`) | One-column A4 Word file, no tables or images. If LibreOffice counts more than one page: smaller layout (down to 9.5 pt), then the line least relevant to the ad is cut from Highlights, Skills, Certifications or Languages. Experience and Education are never cut |
+| Final check | Code (`ClaimLint`) | The finished files are read back and linted against the whole registry and every term the ad names. Any violation: no package |
+| Gaps | Code (`GapCoach`) | At most three must-learn alerts, each for a tool this ad and other stored live roles ask for. Free: reads the store |
+| Store | Code | Package with keyword table, change log (every removed or cut line), analysis and alerts; the role moves to `documents_ready`. Only a person moves it on |
+
+Every removal is written to the change log, so you can see what an agent tried to claim.
+Without LibreOffice the package is still built, and its analysis says the page count was
+not checked.
+
+### Phase 4 modules
+
+| Module | Does |
+|---|---|
+| `tools/claim_trace.py` | `ClaimTracer`: per-line check against cited facts; word-support fallback |
+| `tools/docx_builder.py` | A4, one column, Arial; layouts from 10.5 pt down to 9.5 pt |
+| `tools/gap_coach.py` | Keyword table, the terms a document must not claim, must-learn alerts |
+| `agents/cv_tailor.py`, `agents/fact_checker.py` | The two agents, with no tools |
+| `tasks/application_tasks.py`, `crews/application_crew.py` | Prompts, guardrails, the rule-based draft |
+| `services/application.py`, `flows/application_flow.py` | The steps above; the Flow starts from shortlisted roles |
+
+`tests/evals/test_fabrication_eval.py` runs 8 fictional job ads that ask for what the candidate
+lacks (CRM tools, scripting, cloud, ITSM, products outside the vocabulary, invented and borrowed
+numbers, links, em dashes, other emails), with a CV Tailor that fabricates on every case and a
+Fact Checker that approves everything. Target: zero unsupported claims in the finished files.
+Result: zero. Overstatement without a new tool or number ("led the team") is the Fact Checker's
+job and is evaluated with a live model in Phase 6.
