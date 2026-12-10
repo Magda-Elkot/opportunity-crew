@@ -109,6 +109,14 @@ def quote_in(quote: str, text: str) -> bool:
     return bool(q) and q in normalise(text)
 
 
+def phrase_in(phrase: str, text: str) -> bool:
+    """Like quote_in, but whole words only: "Nadia F." is not in "Nadia Fictional"."""
+    q = normalise(phrase).strip(" .,:")
+    if not q:
+        return False
+    return re.search(rf"(?<![a-z0-9]){re.escape(q)}(?![a-z0-9])", normalise(text)) is not None
+
+
 def term_pattern(term: str) -> re.Pattern[str]:
     """Whole-word, case-insensitive pattern for a term."""
     return re.compile(rf"(?<!\w){re.escape(term)}(?!\w)", re.IGNORECASE)

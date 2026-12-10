@@ -21,16 +21,30 @@ class FakeWeb:
         self.routes: dict[str, tuple[int, Any]] = dict(routes or {})
         self.calls: Counter[str] = Counter()
         self.bodies: list[dict[str, Any]] = []
+        self.searches: list[tuple[str, Any]] = []
 
     def add(self, url: str, data: Any, status: int = 200) -> None:
         self.routes[url] = (status, data)
+
+    def add_search(self, contains: str, hits: list[tuple[str, str, str]]) -> None:
+        """Answer Firecrawl searches whose query contains `contains`. First match wins.
+
+        hits are (url, title, description).
+        """
+        rows = [{"url": u, "title": t, "description": d} for u, t, d in hits]
+        self.searches.append((contains, {"success": True, "data": {"web": rows}}))
 
     def _handler(self, request: httpx.Request) -> httpx.Response:
         parts = urlsplit(str(request.url))
         base = f"{parts.scheme}://{parts.netloc}{parts.path}"
         self.calls[base] += 1
-        if request.content:
-            self.bodies.append(json.loads(request.content))
+        body = json.loads(request.content) if request.content else None
+        if body is not None:
+            self.bodies.append(body)
+        if body and parts.path.endswith("/search"):
+            for contains, data in self.searches:
+                if contains in str(body.get("query", "")):
+                    return httpx.Response(200, json=data)
         for key in (str(request.url), base):
             if key in self.routes:
                 status, data = self.routes[key]
