@@ -16,6 +16,8 @@ AGENT_ROLES: dict[str, Role] = {
     "scout": "extraction",
     "verifier": "extraction",
     "fit_analyst": "extraction",
+    "recruiter_scout": "extraction",
+    "outreach_writer": "writing",
 }
 
 

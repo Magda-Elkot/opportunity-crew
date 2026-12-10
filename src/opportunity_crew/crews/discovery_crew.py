@@ -1,5 +1,7 @@
 """Discovery Crew: Scout, Verifier and Fit Analyst, as one-task crews the flow calls in turn.
 
+CrewJudge also runs the Recruiter Crew agents (recruiter_crew.py), so a run has one judge.
+
 Each method returns the agent's validated output, or None when the agent cannot run (no
 model configured, token cap reached, or an error). None never means "make something up":
 the service then keeps the rule-based result and records the problem.
@@ -11,7 +13,8 @@ import logging
 from collections.abc import Callable
 from typing import Any, Protocol
 
-from opportunity_crew.agents import fit_analyst, scout, verifier
+from opportunity_crew.agents import fit_analyst, outreach_writer, recruiter_scout, scout, verifier
+from opportunity_crew.crews.recruiter_crew import RecruiterCrew
 from opportunity_crew.models.config import LlmConfig, SearchProfile
 from opportunity_crew.models.discovery import (
     Extracted,
@@ -63,6 +66,12 @@ class RulesOnlyJudge:
     def assess(self, *args: Any, **kwargs: Any) -> None:
         return None
 
+    def read_recruiter(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+    def write_outreach(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
 
 CrewRunner = Callable[[Any, Any, dict[str, str]], tuple[Any, int]]
 
@@ -77,8 +86,8 @@ def run_one_task_crew(agent: Any, task: Any, inputs: dict[str, str]) -> tuple[An
     return out.pydantic, int(tokens)
 
 
-class CrewJudge:
-    """Agents backed by the LLMs in config/llm.yaml."""
+class CrewJudge(RecruiterCrew):
+    """Agents backed by the LLMs in config/llm.yaml, for discovery and recruiters."""
 
     name = "crew"
 
@@ -106,6 +115,8 @@ class CrewJudge:
             "scout": scout.build,
             "verifier": verifier.build,
             "fit_analyst": fit_analyst.build,
+            "recruiter_scout": recruiter_scout.build,
+            "outreach_writer": outreach_writer.build,
         }
         return builder[name](self._llm_builder(role))
 
