@@ -18,11 +18,7 @@ from opportunity_crew.models.config import CandidateConfig, LlmConfig, SearchPro
 SRC = Path(__file__).resolve().parents[2] / "src" / "opportunity_crew"
 
 PENDING: dict[str, int] = {
-    # path: phase that will read it
-    "SearchProfile.approvals.shortlist": 5,
-    "SearchProfile.approvals.documents": 5,
-    "SearchProfile.approvals.send_messages": 5,
-    "SearchProfile.approvals.apply": 5,
+    # path: phase that will read it. Empty since Phase 5: every field is read.
 }
 
 

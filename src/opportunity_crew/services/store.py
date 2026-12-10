@@ -120,7 +120,20 @@ class Store:
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA foreign_keys = ON")
         self._conn.executescript(_SCHEMA)
+        self._migrate()
         self._depth = 0
+
+    def _migrate(self) -> None:
+        """Columns added after a store was first created."""
+        columns = {r["name"] for r in self._conn.execute("PRAGMA table_info(recruiters)")}
+        if "status_by" not in columns:  # Phase 5: who set the recruiter status
+            self._conn.execute(
+                "ALTER TABLE recruiters ADD COLUMN status_by TEXT NOT NULL DEFAULT 'system'"
+            )
+            self._conn.execute(
+                "UPDATE recruiters SET status_by = 'human' WHERE status = 'contacted'"
+            )
+            self._conn.commit()
 
     def close(self) -> None:
         self._conn.close()
@@ -326,17 +339,17 @@ class Store:
     def upsert_recruiter(self, lead: RecruiterLead) -> int:
         """Insert a recruiter, or refresh it if the profile URL is known.
 
-        A refresh keeps the original found_by and found_at, and a status a person set.
+        A refresh keeps the original found_by and found_at, and any status a person set.
         """
         if lead.status not in SYSTEM_RECRUITER_STATUSES:
             raise GuardrailError(f"only a human can set recruiter status '{lead.status}'")
         url = str(lead.profile_url)
         with self.transaction():
             row = self._conn.execute(
-                "SELECT id, status FROM recruiters WHERE profile_url = ?", (url,)
+                "SELECT id, status, status_by FROM recruiters WHERE profile_url = ?", (url,)
             ).fetchone()
             if row:
-                status = row["status"] if row["status"] == "contacted" else lead.status
+                status = row["status"] if row["status_by"] == "human" else lead.status
                 self._conn.execute(
                     "UPDATE recruiters SET status = ?, data = json_set(?, '$.found_by', "
                     "found_by, '$.found_at', found_at, '$.status', ?), updated_at = ? "
@@ -395,9 +408,9 @@ class Store:
             raise GuardrailError(f"only a human can set recruiter status '{status}'")
         with self.transaction():
             cur = self._conn.execute(
-                "UPDATE recruiters SET status = ?, data = json_set(data, '$.status', ?), "
-                "updated_at = ? WHERE id = ?",
-                (status, status, _now(), recruiter_id),
+                "UPDATE recruiters SET status = ?, status_by = ?, "
+                "data = json_set(data, '$.status', ?), updated_at = ? WHERE id = ?",
+                (status, actor, status, _now(), recruiter_id),
             )
             if cur.rowcount == 0:
                 raise KeyError(f"no recruiter with id {recruiter_id}")

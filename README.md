@@ -15,7 +15,7 @@ The full plan is in [docs/plan.md](docs/plan.md).
 | 2. Discovery Crew | Done |
 | 3. Recruiter Crew | Built; waiting for a live run (needs `FIRECRAWL_API_KEY`) |
 | 4. Application Crew | Built; waiting for a run with agents on a real shortlisted role |
-| 5. UI and scheduling | Not started |
+| 5. UI and scheduling | Built; waiting for an end-to-end run from the UI and a week of scheduled runs |
 
 ## Setup
 
@@ -215,8 +215,9 @@ uv run opportunity-crew shortlist 3 --undo       # back to new
 
 Documents go to `data/outputs/<id>-<company>-<run>/` (ignored by git). Each build is a new
 folder, so earlier documents are never overwritten. Shortlisting a role with documents ready
-builds them afresh; `shortlist` never resets a role you approved, applied for or closed. The fact registry must be confirmed
-(`confirmed: true` in the registry file) before any document is built.
+builds them afresh; `shortlist` never resets a role you approved, applied for or closed. The
+fact registry must be confirmed (`confirmed: true` in the registry file) before any document is
+built.
 
 ### What the documents step does
 
@@ -252,3 +253,84 @@ numbers, links, em dashes, other emails), with a CV Tailor that fabricates on ev
 Fact Checker that approves everything. Target: zero unsupported claims in the finished files.
 Result: zero. Overstatement without a new tool or number ("led the team") is the Fact Checker's
 job and is evaluated with a live model in Phase 6.
+
+## Phase 5: UI and scheduling
+
+A local app for the human gates, a daily scheduled run and a read-only Excel copy.
+
+```bash
+uv run opportunity-crew ui                       # opens http://127.0.0.1:8501, this computer only
+uv run opportunity-crew daily                    # what the scheduler runs: discover, then export
+uv run opportunity-crew export                   # data/exports/opportunity_crew.xlsx
+uv run opportunity-crew mark documents_approved 3   # your progress: applied, interview, offer...
+uv run opportunity-crew recruiter contacted 2    # you sent the message yourself
+```
+
+### Pages
+
+| Page | What you do there |
+|---|---|
+| Opportunities | Live roles, best first, with the evidence quotes. Shortlist, archive, record applied, interview, offer |
+| Recruiters | Checks and scam signals; copy a draft, send it yourself, then record "contacted" |
+| Documents | Analysis, must-learn alerts, keyword table and change log; download both files; approve after checking them |
+| Run | Find roles, build documents for shortlisted roles, export to Excel |
+| Run log | Every run with its counts, credits, tokens and problems |
+| Setup | Checks the config files, the fact registry, API keys (set or not, never shown), LibreOffice and the store |
+
+### The human gates
+
+Every status change goes through one controller (`controllers/shortlist_controller.py`), from
+the app or the CLI. It follows the workflow order, so a click cannot skip a step or undo one:
+
+| To | From | Approval in the search profile |
+|---|---|---|
+| shortlisted | new, documents_ready (rebuild) | `approvals.shortlist` |
+| new | shortlisted, documents_ready, archived | `approvals.shortlist` |
+| documents_approved | documents_ready, and only when both files exist | `approvals.documents` |
+| applied | new, shortlisted, documents_ready, documents_approved | `approvals.apply` |
+| interview, offer, rejected | the step before | `approvals.apply` |
+| archived | anything but archived | `approvals.shortlist` |
+| recruiter contacted | checked | `approvals.send_messages` |
+
+`documents_ready` is set only by the system. The approvals accept only `human`. Nothing in the
+app sends a message, applies or logs in anywhere.
+
+### Daily scheduled run
+
+`scripts/daily.sh` runs `opportunity-crew daily` and appends the summary to
+`data/logs/daily.log`. It finds roles and recruiters, writes the run log row and refreshes the
+Excel file. It never builds documents or changes a status. Every run (scheduled, CLI or app)
+holds a lock next to the store, so a scheduled run that starts while another is going is
+skipped, not doubled. A lock left by a crashed run is taken over.
+
+With cron, every day at 07:30 (`crontab -e`):
+
+```cron
+30 7 * * * "/path/to/opportunity-crew/scripts/daily.sh"
+```
+
+Keep the quotes: cron splits an unquoted path at spaces. The computer must be on at that time;
+cron does not catch up on a missed run (anacron or a systemd timer with `Persistent=true` does).
+
+On Windows, Task Scheduler can run `uv run opportunity-crew daily` in the project folder.
+
+### Excel export
+
+`data/exports/opportunity_crew.xlsx` has sheets for Opportunities, Recruiters, Documents and the
+Run log. It is a read-only copy: edits there are not read back. Text from job pages is always
+written as text, never as a formula, so a posting cannot plant `=HYPERLINK(...)` in it.
+
+### Phase 5 modules
+
+| Module | Does |
+|---|---|
+| `controllers/shortlist_controller.py` | `StatusController`: the workflow order and approvals for every decision |
+| `services/views.py` | Flat rows from the store, shared by the app and the export |
+| `services/exporter.py` | The Excel workbook, written atomically |
+| `utils/run_lock.py` | One run at a time per store |
+| `controllers/run_controller.py` | `run_daily`, `export_excel`, and the lock around every run |
+| `ui/pages.py`, `app/main.py` | The Streamlit pages; `app/main.py` is the entry point |
+| `scripts/daily.sh` | The scheduled run |
+
+The pages are tested with Streamlit's test runner against a seeded store (no browser, no
+network): shortlisting, a refused step, approving documents, recording contact, export.

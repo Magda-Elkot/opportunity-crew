@@ -257,3 +257,52 @@ def test_cli_documents(tmp_path: Path, capsys, offline) -> None:
     out = capsys.readouterr().out
     assert "packages 1" in out and "CV:" in out and "Check both documents" in out
     assert (tmp_path / "outputs").is_dir()  # next to the store, not in the repo
+
+
+def test_daily_run_finds_roles_then_exports(tmp_path: Path, offline) -> None:
+    from fakes import FakeWeb
+
+    from opportunity_crew.controllers.run_controller import run_daily
+
+    paths = RunPaths.for_files(
+        profile=tmp_path / "missing.yaml", candidate=tmp_path / "missing.yaml", db=tmp_path / "c.db"
+    )
+    daily = run_daily(paths, rules_only=True, http=FakeWeb().http())
+    assert daily.workbook == tmp_path / "exports" / "opportunity_crew.xlsx"
+    assert daily.workbook.is_file() and daily.export_problem is None
+    assert daily.run.report.run_id.startswith("run-")
+    assert not paths.lock.exists()
+    with Store(paths.db) as store:  # it changed no status: documents wait for a person
+        assert store.postings_ready_for_documents() == []
+
+
+def test_cli_daily_skips_quietly_while_another_run_holds_the_lock(tmp_path: Path, capsys):
+    from opportunity_crew.utils.run_lock import RunLock
+
+    db = tmp_path / "crew.sqlite"
+    with RunLock(RunPaths.for_files(db=db).lock):
+        assert cli.main(["daily", "--db", str(db), "--rules-only"]) == 0
+        assert cli.main(["discover", "--db", str(db), "--rules-only"]) == 1
+    out = capsys.readouterr().out
+    assert "Skipped: another run is in progress" in out and "Not started:" in out
+
+
+def test_cli_mark_recruiter_and_export(tmp_path: Path, capsys) -> None:
+    from factories import seed_store
+
+    db = tmp_path / "crew.sqlite"
+    assert cli.main(["export", "--db", str(db)]) == 1  # no store yet
+    ids = seed_store(db, tmp_path / "outputs")
+    ready, new = str(ids["ready"]), str(ids["new"])
+    assert cli.main(["mark", "documents_approved", ready, "--db", str(db)]) == 0
+    assert cli.main(["mark", "applied", ready, new, "--db", str(db)]) == 0
+    assert cli.main(["mark", "offer", ready, "--db", str(db)]) == 1  # no interview yet
+    assert cli.main(["recruiter", "contacted", str(ids["recruiter"]), "--db", str(db)]) == 0
+    assert cli.main(["export", "--db", str(db)]) == 0
+    out = capsys.readouterr().out
+    assert f"[{ready}] documents_approved" in out and f"[{new}] applied" in out
+    assert "not changed: it is applied" in out and "contacted: Nadia Fictional" in out
+    assert "Exported (read only):" in out
+    assert (tmp_path / "exports" / "opportunity_crew.xlsx").is_file()
+    with pytest.raises(SystemExit):  # the system-only status is not even offered
+        cli.main(["mark", "documents_ready", ready, "--db", str(db)])

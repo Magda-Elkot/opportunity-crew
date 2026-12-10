@@ -1,13 +1,15 @@
-"""Run controller: builds the tools from config and runs one Flow (discovery, then recruiters).
+"""Run controller: builds the tools from config and runs the Flows.
 
-The only caller of the Flow. Swapping the Flow for a plain orchestrator changes this file only.
+Discovery (then recruiters), documents, the daily scheduled run and the Excel export. The only
+caller of the Flows: swapping a Flow for a plain orchestrator changes this file only. Every run
+holds a lock on the store, so a scheduled run and a click in the UI never overlap.
 """
 
 from __future__ import annotations
 
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -27,6 +29,7 @@ from opportunity_crew.services.config_loader import (
     load_search_profile,
 )
 from opportunity_crew.services.discovery import DiscoveryResult, DiscoveryService, DiscoveryTools
+from opportunity_crew.services.exporter import export_workbook
 from opportunity_crew.services.llm_factory import TokenMeter, missing_llm_keys
 from opportunity_crew.services.recruiters import RecruiterResult, RecruiterService, RecruiterTools
 from opportunity_crew.services.store import Store
@@ -41,8 +44,16 @@ from opportunity_crew.tools.http import Http
 from opportunity_crew.tools.page_count import PageCountChecker
 from opportunity_crew.tools.profile_check import ProfileCheckTool
 from opportunity_crew.utils.cv_reader import read_cv
+from opportunity_crew.utils.run_lock import RunLock
 
 ROOT = Path(__file__).resolve().parents[3]
+# Environment variables that point the Streamlit app at the same files as the CLI.
+UI_ENV = {
+    "profile": "OPPORTUNITY_CREW_PROFILE",
+    "candidate": "OPPORTUNITY_CREW_CANDIDATE",
+    "llm": "OPPORTUNITY_CREW_LLM",
+    "db": "OPPORTUNITY_CREW_DB",
+}
 
 
 @dataclass
@@ -53,6 +64,42 @@ class RunPaths:
     db: Path = ROOT / "data" / "opportunity_crew.sqlite"
     cache: Path = ROOT / "data" / "cache.sqlite"
     outputs: Path = ROOT / "data" / "outputs"
+    exports: Path = ROOT / "data" / "exports"
+
+    @classmethod
+    def for_files(
+        cls,
+        profile: str | Path | None = None,
+        candidate: str | Path | None = None,
+        llm: str | Path | None = None,
+        db: str | Path | None = None,
+    ) -> RunPaths:
+        """Defaults, with any file given. A store given elsewhere keeps its cache, documents
+        and exports next to it, never in the repository."""
+        d = cls()
+        paths = cls(
+            profile=Path(profile) if profile else d.profile,
+            candidate=Path(candidate) if candidate else d.candidate,
+            llm=Path(llm) if llm else d.llm,
+        )
+        if db:
+            db = Path(db)
+            paths = replace(
+                paths,
+                db=db,
+                cache=db.with_name("cache.sqlite"),
+                outputs=db.parent / "outputs",
+                exports=db.parent / "exports",
+            )
+        return paths
+
+    @property
+    def lock(self) -> Path:
+        return self.db.with_name(self.db.name + ".lock")
+
+    @property
+    def workbook(self) -> Path:
+        return self.exports / "opportunity_crew.xlsx"
 
     def with_examples(self) -> RunPaths:
         """Fall back to the example config files when the real ones do not exist."""
@@ -66,7 +113,7 @@ class RunPaths:
             if self.candidate.exists()
             else ROOT / "config" / "candidate.example.yaml"
         )
-        return RunPaths(profile, candidate, self.llm, self.db, self.cache, self.outputs)
+        return replace(self, profile=profile, candidate=candidate)
 
 
 def load_dotenv(path: Path, env: dict[str, str] | None = None) -> None:
@@ -133,6 +180,18 @@ def run_discovery(
     use_flow: bool = True,
     http: Http | None = None,
     find_recruiters: bool = True,
+) -> RunOutcome:
+    """Find, verify and rank roles, then recruiters. Raises RunLocked if a run is going."""
+    with RunLock(paths.lock):
+        return _discover(paths, rules_only, use_flow, http, find_recruiters)
+
+
+def _discover(
+    paths: RunPaths,
+    rules_only: bool,
+    use_flow: bool,
+    http: Http | None,
+    find_recruiters: bool,
 ) -> RunOutcome:
     os.environ.setdefault("CREWAI_TRACING_ENABLED", "false")
     load_dotenv(ROOT / ".env")
@@ -219,7 +278,19 @@ def run_documents(
     use_flow: bool = True,
     pages: PageCountChecker | None = None,
 ) -> DocumentsOutcome:
-    """Build documents for shortlisted postings. Raises ConfigError without a fact registry."""
+    """Build documents for shortlisted postings. Raises ConfigError without a fact registry,
+    RunLocked if a run is going."""
+    with RunLock(paths.lock):
+        return _documents(paths, posting_ids, rules_only, use_flow, pages)
+
+
+def _documents(
+    paths: RunPaths,
+    posting_ids: list[int] | None,
+    rules_only: bool,
+    use_flow: bool,
+    pages: PageCountChecker | None,
+) -> DocumentsOutcome:
     os.environ.setdefault("CREWAI_TRACING_ENABLED", "false")
     load_dotenv(ROOT / ".env")
     paths = paths.with_examples()
@@ -254,3 +325,30 @@ def run_documents(
         return DocumentsOutcome(report, service.result, judge_name)
     finally:
         store.close()
+
+
+def export_excel(paths: RunPaths) -> Path:
+    """Write the read-only workbook from the store; ranked by the search profile."""
+    paths = paths.with_examples()
+    profile = load_search_profile(paths.profile)
+    with Store(paths.db) as store:
+        return export_workbook(store, paths.workbook, profile)
+
+
+@dataclass
+class DailyOutcome:
+    run: RunOutcome
+    workbook: Path | None
+    export_problem: str | None = None
+
+
+def run_daily(paths: RunPaths, rules_only: bool = False, http: Http | None = None) -> DailyOutcome:
+    """The scheduled run: find roles and recruiters, then refresh the Excel export.
+
+    It never builds documents and never changes a status: those wait for a person.
+    """
+    outcome = run_discovery(paths, rules_only=rules_only, http=http)
+    try:
+        return DailyOutcome(outcome, export_excel(paths))
+    except (OSError, ConfigError) as exc:  # e.g. the workbook is open in Excel on Windows
+        return DailyOutcome(outcome, None, f"Excel export failed: {exc}")

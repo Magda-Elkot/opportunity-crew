@@ -1,31 +1,64 @@
-"""Command line: `discover`, `list`, `recruiters`, `shortlist` and `documents`."""
+"""Command line. Runs: `discover`, `documents`, `daily`. Your decisions: `shortlist`, `mark`,
+`recruiter`. Views: `list`, `recruiters`, `export`, `ui`."""
 
 from __future__ import annotations
 
 import argparse
+import os
+import subprocess
 import sys
-from pathlib import Path
 
 from opportunity_crew.controllers.run_controller import (
+    ROOT,
+    UI_ENV,
     RunOutcome,
     RunPaths,
+    export_excel,
+    run_daily,
     run_discovery,
     run_documents,
 )
-from opportunity_crew.services.config_loader import ConfigError
+from opportunity_crew.controllers.shortlist_controller import (
+    POSTING_MOVES,
+    RECRUITER_MOVES,
+    MoveRefused,
+    StatusController,
+)
+from opportunity_crew.services.config_loader import ConfigError, load_search_profile
 from opportunity_crew.services.store import GuardrailError, Store
+from opportunity_crew.utils.run_lock import RunLocked
 
 
 def _paths(args: argparse.Namespace) -> RunPaths:
-    defaults = RunPaths()
-    return RunPaths(
-        profile=Path(args.profile) if args.profile else defaults.profile,
-        candidate=Path(args.candidate) if args.candidate else defaults.candidate,
-        llm=Path(args.llm) if args.llm else defaults.llm,
-        db=Path(args.db) if args.db else defaults.db,
-        cache=defaults.cache if not args.db else Path(args.db).with_name("cache.sqlite"),
-        outputs=defaults.outputs if not args.db else Path(args.db).parent / "outputs",
-    )
+    return RunPaths.for_files(args.profile, args.candidate, args.llm, args.db)
+
+
+def _controller(store: Store, paths: RunPaths) -> StatusController:
+    return StatusController(store, load_search_profile(paths.with_examples().profile).approvals)
+
+
+def _move(args: argparse.Namespace, ids: list[int], target: str, recruiter: bool = False) -> int:
+    paths = _paths(args)
+    if not paths.db.exists():
+        print(f"No store yet at {paths.db}. Run `opportunity-crew discover` first.")
+        return 1
+    code = 0
+    with Store(paths.db) as store:
+        try:
+            controller = _controller(store, paths)
+        except ConfigError as exc:
+            print(f"Not changed: {exc}")
+            return 1
+        for i in ids:
+            try:
+                if recruiter:
+                    print(controller.move_recruiter(i, target))  # type: ignore[arg-type]
+                else:
+                    print(controller.move_posting(i, target))  # type: ignore[arg-type]
+            except MoveRefused as exc:
+                print(exc)
+                code = 1
+    return code
 
 
 def summary(outcome: RunOutcome) -> str:
@@ -78,12 +111,16 @@ def summary(outcome: RunOutcome) -> str:
 
 
 def cmd_discover(args: argparse.Namespace) -> int:
-    outcome = run_discovery(
-        _paths(args),
-        rules_only=args.rules_only,
-        use_flow=not args.no_flow,
-        find_recruiters=not args.skip_recruiters,
-    )
+    try:
+        outcome = run_discovery(
+            _paths(args),
+            rules_only=args.rules_only,
+            use_flow=not args.no_flow,
+            find_recruiters=not args.skip_recruiters,
+        )
+    except RunLocked as exc:
+        print(f"Not started: {exc}")
+        return 1
     print(summary(outcome))
     return 0
 
@@ -139,38 +176,68 @@ def cmd_recruiters(args: argparse.Namespace) -> int:
     return 0
 
 
-# A role further along (approved, applied, interview...) is never reset by `shortlist`.
-_SHORTLIST_FROM = {"new", "documents_ready"}
-_UNDO_FROM = {"shortlisted", "documents_ready"}
-
-
 def cmd_shortlist(args: argparse.Namespace) -> int:
     """A person shortlists roles: the gate before documents are built.
 
     Shortlisting a documents_ready role again builds its documents afresh on the next run.
+    A role further along (approved, applied, interview...) is never reset.
     """
-    db = _paths(args).db
-    if not db.exists():
-        print(f"No store yet at {db}. Run `opportunity-crew discover` first.")
+    return _move(args, args.ids, "new" if args.undo else "shortlisted")
+
+
+def cmd_mark(args: argparse.Namespace) -> int:
+    """Record your own decisions and progress: approved documents, applied, interview..."""
+    return _move(args, args.ids, args.status)
+
+
+def cmd_recruiter(args: argparse.Namespace) -> int:
+    return _move(args, args.ids, args.status, recruiter=True)
+
+
+def cmd_export(args: argparse.Namespace) -> int:
+    paths = _paths(args)
+    if not paths.db.exists():
+        print(f"No store yet at {paths.db}. Run `opportunity-crew discover` first.")
         return 1
-    status = "new" if args.undo else "shortlisted"
-    code = 0
-    with Store(db) as store:
-        for pid in args.ids:
-            stored = store.get_posting(pid)
-            if stored is None:
-                print(f"[{pid}] no such posting")
-                code = 1
-                continue
-            allowed = _UNDO_FROM if args.undo else _SHORTLIST_FROM
-            if stored.workflow_status not in allowed:
-                print(f"[{pid}] not changed: it is {stored.workflow_status}")
-                code = 1
-                continue
-            store.set_workflow_status(pid, status, actor="human")
-            p = stored.posting
-            print(f"[{pid}] {status}: {p.title} at {p.company}")
-    return code
+    try:
+        path = export_excel(paths)
+    except (OSError, ConfigError) as exc:
+        print(f"Export failed: {exc}")
+        return 1
+    print(f"Exported (read only): {path}")
+    return 0
+
+
+def cmd_daily(args: argparse.Namespace) -> int:
+    """For cron: find roles and recruiters, refresh the Excel file, print a short summary."""
+    try:
+        daily = run_daily(_paths(args), rules_only=args.rules_only)
+    except RunLocked as exc:
+        print(f"Skipped: {exc}")
+        return 0  # not an error for a scheduler: the other run is doing the work
+    except ConfigError as exc:
+        print(f"Daily run failed: {exc}")
+        return 1
+    print(summary(daily.run))
+    print("")
+    print(f"Excel: {daily.workbook}" if daily.workbook else daily.export_problem)
+    print("Next: review the roles, shortlist the ones you want, then build documents.")
+    return 0
+
+
+def cmd_ui(args: argparse.Namespace) -> int:
+    """Start the Streamlit app on this computer only."""
+    env = dict(os.environ)
+    for key, var in UI_ENV.items():
+        value = getattr(args, key)
+        if value:
+            env[var] = str(os.path.abspath(value))
+    cmd = [
+        sys.executable, "-m", "streamlit", "run", str(ROOT / "app" / "main.py"),
+        "--server.address", "127.0.0.1", "--server.port", str(args.port),
+        "--browser.gatherUsageStats", "false",
+    ]  # fmt: skip
+    return subprocess.call(cmd, env=env)
 
 
 def cmd_documents(args: argparse.Namespace) -> int:
@@ -181,7 +248,7 @@ def cmd_documents(args: argparse.Namespace) -> int:
             rules_only=args.rules_only,
             use_flow=not args.no_flow,
         )
-    except (ConfigError, GuardrailError) as exc:
+    except (ConfigError, GuardrailError, RunLocked) as exc:
         print(f"Documents not built: {exc}")
         return 1
     r, res = outcome.report, outcome.result
@@ -220,6 +287,11 @@ def main(argv: list[str] | None = None) -> int:
         ("recruiters", cmd_recruiters, "list recruiters, their checks and outreach drafts"),
         ("shortlist", cmd_shortlist, "shortlist roles by id (your decision, the documents gate)"),
         ("documents", cmd_documents, "build CV and cover letter for shortlisted roles"),
+        ("mark", cmd_mark, "record your progress on roles: approved, applied, interview..."),
+        ("recruiter", cmd_recruiter, "record your decision on recruiters: contacted, rejected"),
+        ("export", cmd_export, "write the read-only Excel copy of the store"),
+        ("daily", cmd_daily, "scheduled run: discover, then export (for cron)"),
+        ("ui", cmd_ui, "open the app in your browser (this computer only)"),
     ):
         p = sub.add_parser(name, help=help_text)
         p.add_argument("--profile", help="search profile YAML (default config/search_profile.yaml)")
@@ -227,8 +299,9 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--llm", help="LLM config YAML (default config/llm.yaml)")
         p.add_argument("--db", help="SQLite store (default data/opportunity_crew.sqlite)")
         p.set_defaults(func=func)
-        if name == "discover":
+        if name in ("discover", "daily"):
             p.add_argument("--rules-only", action="store_true", help="no agents, rules only")
+        if name == "discover":
             p.add_argument("--no-flow", action="store_true", help="run steps without the Flow")
             p.add_argument(
                 "--skip-recruiters", action="store_true", help="roles only, no recruiter search"
@@ -240,6 +313,14 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--posting", type=int, action="append", help="only this id (repeat)")
             p.add_argument("--rules-only", action="store_true", help="no agents, rules only")
             p.add_argument("--no-flow", action="store_true", help="run without the Flow")
+        if name == "mark":
+            p.add_argument("status", choices=[t for t in POSTING_MOVES if t != "shortlisted"])
+            p.add_argument("ids", type=int, nargs="+", help="posting ids from `list`")
+        if name == "recruiter":
+            p.add_argument("status", choices=list(RECRUITER_MOVES))
+            p.add_argument("ids", type=int, nargs="+", help="recruiter ids from `recruiters`")
+        if name == "ui":
+            p.add_argument("--port", type=int, default=8501)
         if name == "recruiters":
             p.add_argument(
                 "--status", choices=["new", "checked", "rejected", "contacted"], help="filter"

@@ -525,3 +525,35 @@ Not done in Phase 4, to be decided:
 - No run with agents yet: it needs an API key and a real shortlisted role. The CV Tailor and
   Fact Checker prompts are unproven on a live model.
 - The cover letter is not page-checked (at most four short paragraphs).
+
+### 2026-12-10: Phase 5 build notes and deviations
+
+1. Pages: Opportunities, Recruiters, Documents, Run, Run log, Setup (section 13 listed Setup,
+   Run, Opportunities, Recruiters, Documents, Run log). Setup checks the config files; it does
+   not edit them, so YAML stays the one place config lives.
+2. Every status change goes through `StatusController`, from the UI or the CLI. It adds the
+   workflow order on top of the store's actor check: no skipped steps, no accidental resets,
+   and documents are approved only when both files exist. The `approvals` config is now read
+   (each move names the approval that covers it), so the config coverage pending list is empty.
+3. A person may mark a role `applied` without approved documents (they may apply with their
+   own CV). `rejected` means the employer said no; a role you drop is `archived`.
+4. Scheduling is cron (or Task Scheduler) calling `opportunity-crew daily`: discovery with
+   recruiters, then the Excel export. It never builds documents or changes a status. The
+   "short summary" of section 11 is the command's output, appended to `data/logs/daily.log`;
+   no notifier service was added.
+5. New: a run lock next to the store, held by every run (CLI, app, scheduler). A second run is
+   refused (`daily` skips quietly); a lock from a crashed run is taken over.
+6. Excel stays a read-only export (decision 3). Scraped text is written as plain text, never as
+   a formula. No status import from Excel: edits happen in the app or the CLI.
+7. The app binds to 127.0.0.1 only (decision 5: local only). It has no login, so it must not be
+   exposed on a network.
+8. UI logic lives in `src/opportunity_crew/ui/pages.py`, so Streamlit's test runner covers
+   every page; `app/main.py` only wires the navigation.
+9. New dependencies: `streamlit`, `openpyxl`.
+10. The store records who set a recruiter status (`status_by`, added to older stores on open).
+    A later run never overwrites a status a person set; before, only `contacted` was kept.
+
+Not done in Phase 5, to be decided:
+- No end-to-end run from the UI on real data yet, and no week of scheduled runs.
+- Runs started in the app block the page until they finish (a run takes minutes).
+
