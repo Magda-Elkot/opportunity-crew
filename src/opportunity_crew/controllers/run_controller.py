@@ -1,4 +1,4 @@
-"""Run controller: builds the tools from config and runs one discovery Flow.
+"""Run controller: builds the tools from config and runs one Flow (discovery, then recruiters).
 
 The only caller of the Flow. Swapping the Flow for a plain orchestrator changes this file only.
 """
@@ -12,16 +12,20 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from opportunity_crew.crews.discovery_crew import CrewJudge, Judge, RulesOnlyJudge
-from opportunity_crew.models.config import LlmConfig
+from opportunity_crew.models.config import CandidateConfig, LlmConfig, SearchProfile
 from opportunity_crew.models.run import RunReport
 from opportunity_crew.services.config_loader import (
+    ConfigError,
     load_candidate,
+    load_fact_registry,
     load_llm_config,
     load_search_profile,
 )
 from opportunity_crew.services.discovery import DiscoveryResult, DiscoveryService, DiscoveryTools
 from opportunity_crew.services.llm_factory import TokenMeter, missing_llm_keys
+from opportunity_crew.services.recruiters import RecruiterResult, RecruiterService, RecruiterTools
 from opportunity_crew.services.store import Store
+from opportunity_crew.tasks.recruiter_tasks import OutreachContext
 from opportunity_crew.tools.ats import AtsBoardTool
 from opportunity_crew.tools.boards import BoardFeeds
 from opportunity_crew.tools.budget import BudgetMeter
@@ -29,6 +33,7 @@ from opportunity_crew.tools.cache import Cache
 from opportunity_crew.tools.fetch import PageFetchTool
 from opportunity_crew.tools.firecrawl import Firecrawl
 from opportunity_crew.tools.http import Http
+from opportunity_crew.tools.profile_check import ProfileCheckTool
 from opportunity_crew.utils.cv_reader import read_cv
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -89,6 +94,30 @@ class RunOutcome:
     result: DiscoveryResult
     judge: str
     profile_path: Path
+    recruiters: RecruiterResult | None = None
+
+
+def outreach_context(candidate: CandidateConfig, profile: SearchProfile) -> OutreachContext | None:
+    """Drafts need the fact registry; without it the recruiter step stores no drafts."""
+    try:
+        registry = load_fact_registry(candidate)
+    except ConfigError:
+        return None
+    return OutreachContext(candidate, registry, profile.style)
+
+
+def run_steps(service: DiscoveryService, recruiters: RecruiterService | None) -> RunReport:
+    """The Flow's steps in order, without CrewAI's Flow."""
+    started = datetime.now(UTC)
+    leads = service.triage(service.screen(service.collect()))
+    service.rank_and_store(service.verify(leads))
+    if recruiters is not None:
+        recruiters.run()
+    report = service.report(started)
+    if recruiters is not None:
+        report = recruiters.extend_report(report)
+    service.tools.store.add_run(report)
+    return report
 
 
 def run_discovery(
@@ -96,6 +125,7 @@ def run_discovery(
     rules_only: bool = False,
     use_flow: bool = True,
     http: Http | None = None,
+    find_recruiters: bool = True,
 ) -> RunOutcome:
     os.environ.setdefault("CREWAI_TRACING_ENABLED", "false")
     load_dotenv(ROOT / ".env")
@@ -112,7 +142,12 @@ def run_discovery(
     store = Store(paths.db)
     try:
         budget = BudgetMeter.from_config(profile.budget)
-        firecrawl = Firecrawl(os.environ.get("FIRECRAWL_API_KEY"), http, budget, cache)
+        key = os.environ.get("FIRECRAWL_API_KEY")
+        # Hold back the recruiter share first, so discovery cannot spend it.
+        recruiter_budget = (
+            budget.split(profile.recruiters.credits_per_run) if find_recruiters else None
+        )
+        firecrawl = Firecrawl(key, http, budget, cache)
         ats = AtsBoardTool(http, cache, list(profile.sources.ats))
         judge, judge_name = choose_judge(llm_config, rules_only, os.environ)
         tools = DiscoveryTools(
@@ -126,16 +161,37 @@ def run_discovery(
             cv_text=cv_text,
         )
         service = DiscoveryService(profile, tools, run_id)
+        recruiters = None
+        if recruiter_budget is not None:
+            recruiter_fc = Firecrawl(key, http, recruiter_budget, cache)
+            recruiters = RecruiterService(
+                profile,
+                RecruiterTools(
+                    firecrawl=recruiter_fc,
+                    budget=recruiter_budget,
+                    store=store,
+                    judge=judge,
+                    checker=ProfileCheckTool(profile, recruiter_fc),
+                ),
+                run_id,
+                outreach_context(candidate, profile),
+            )
         if use_flow:
             from opportunity_crew.flows.run_flow import RunFlow
 
-            flow = RunFlow(service, suppress_flow_events=True)
+            flow = RunFlow(service, recruiters, suppress_flow_events=True)
             flow.kickoff()
             report = flow.state.report
             assert report is not None
         else:
-            report = service.run()
-        return RunOutcome(report, service.result, judge_name, paths.profile)
+            report = run_steps(service, recruiters)
+        return RunOutcome(
+            report,
+            service.result,
+            judge_name,
+            paths.profile,
+            recruiters.result if recruiters else None,
+        )
     finally:
         store.close()
         cache.close()

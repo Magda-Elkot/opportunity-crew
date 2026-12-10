@@ -1,6 +1,6 @@
-"""The run Flow (decision 0001): discovery now, recruiters in Phase 3, then the report.
+"""The run Flow (decision 0001): discovery, then recruiters, then the report.
 
-Thin by design: each step calls one DiscoveryService method. Human gates are store statuses,
+Thin by design: each step calls one service method. Human gates are store statuses,
 so the flow never pauses.
 """
 
@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict
 
 from opportunity_crew.models.run import RunReport
 from opportunity_crew.services.discovery import DiscoveryService
+from opportunity_crew.services.recruiters import RecruiterService
 
 
 class RunState(BaseModel):
@@ -26,9 +27,15 @@ class RunState(BaseModel):
 
 
 class RunFlow(Flow[RunState]):
-    def __init__(self, service: DiscoveryService, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        service: DiscoveryService,
+        recruiters: RecruiterService | None = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(**kwargs)
         self.service = service
+        self.recruiters = recruiters
 
     @start()
     def collect(self) -> None:
@@ -48,8 +55,15 @@ class RunFlow(Flow[RunState]):
         self.service.rank_and_store(self.state.postings)
 
     @listen(rank_and_store)
+    def find_recruiters(self) -> None:
+        if self.recruiters is not None:
+            self.recruiters.run()
+
+    @listen(find_recruiters)
     def report(self) -> RunReport:
         report = self.service.report(self.state.started_at or datetime.now(UTC))
+        if self.recruiters is not None:
+            report = self.recruiters.extend_report(report)
         self.service.tools.store.add_run(report)
         self.state.report = report
         return report

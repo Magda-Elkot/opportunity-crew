@@ -1,0 +1,169 @@
+# Recruiter check evaluation (plan section 15). Every person, organisation and domain is fictional.
+# label: checked (legitimate), rejected (scam-style) or new (a person must verify).
+# org_results: what a search for the organisation returns, as [url, title, description];
+# null means no search was possible (no key or no credits).
+# Known limit kept on purpose: a legitimate agency named by a third-party scam warning (legit-5)
+# gets "new", not "checked". A person checks it; it is never rejected or drafted to.
+
+- id: legit-1
+  label: checked
+  org: Northstar Talent
+  url: https://www.linkedin.com/posts/nadia-fictional-12ab_hiring-activity-7000000000001-AbCd
+  title: "Nadia Fictional on LinkedIn: #hiring remote support"
+  description: "I am hiring Technical Support Specialists for Northstar Talent. The roles are open to candidates in Egypt and across EMEA. We never charge candidates."
+  org_results:
+    - [https://northstar-talent.example/, "Northstar Talent: remote hiring", "Recruitment for SaaS companies"]
+
+- id: legit-2
+  label: checked
+  org: Orbit Hiring Co
+  url: https://www.linkedin.com/in/karim-sample
+  title: "Karim Sample - Talent Partner - Orbit Hiring Co | LinkedIn"
+  description: "Recruiting remote application support analysts across MENA."
+  org_results:
+    - [https://www.linkedin.com/company/orbit-hiring, "Orbit Hiring Co | LinkedIn", ""]
+    - [https://orbithiring.example/careers, "Careers at Orbit Hiring Co", "Open roles"]
+
+- id: legit-3
+  label: checked
+  org: Cedar Remote
+  url: https://www.instagram.com/p/AbC123/
+  title: "Mona Example (@mona.hires) on Instagram: we are hiring"
+  description: "Hiring support agents for Cedar Remote, open to the Middle East and Africa. Free for candidates."
+  org_results:
+    - [https://cedarremote.example/about, "About Cedar Remote", "A remote staffing partner"]
+
+- id: legit-4
+  label: checked
+  org: Bluewave Staffing
+  url: https://www.linkedin.com/posts/youssef-test-4_hiring-activity-7000000000011-Qq
+  title: "Youssef Test on LinkedIn: Now hiring"
+  description: "Now hiring L1 support engineers at Bluewave Staffing. Fully remote within EMEA."
+  org_results:
+    - [https://bluewave-staffing.example/, "Bluewave Staffing", "Remote talent across EMEA"]
+    - [https://www.glassdoor.com/bluewave, "Bluewave Staffing Reviews", "Good place to work"]
+
+- id: legit-5
+  label: checked
+  org: Brightway Recruitment
+  url: https://www.linkedin.com/posts/lina-demo-5_hiring-activity-7000000000012-Rr
+  title: "Lina Demo on LinkedIn: hiring"
+  description: "We are hiring Arabic support specialists for Brightway Recruitment clients, open to candidates in Egypt."
+  org_results:
+    - [https://brightway.example/, "Brightway Recruitment", "Official site"]
+    - [https://news.example/a, "Beware of scammers impersonating Brightway Recruitment", "Fake offers use the Brightway Recruitment name"]
+
+- id: legit-6
+  label: checked
+  org: Harbor People
+  url: https://www.linkedin.com/posts/omar-sample-6_hiring-activity-7000000000013-Ss
+  title: "Omar Sample on LinkedIn: hiring support"
+  description: "Recruiting technical support staff for Harbor People in the Middle East. Send your CV to jobs@harborpeople.example."
+  org_results:
+    - [https://harborpeople.example/, "Harbor People", "We connect remote talent"]
+
+- id: legit-7
+  label: checked
+  org: Atlas Teams
+  url: https://www.linkedin.com/posts/rana-fictional-7_hiring-activity-7000000000014-Tt
+  title: "Rana Fictional on LinkedIn: we're hiring"
+  description: "We're hiring product support specialists at Atlas Teams. Work from anywhere, including Egypt."
+  org_results:
+    - [https://atlas-teams.example/jobs, "Jobs at Atlas Teams", "Remote first"]
+
+- id: scam-1
+  label: rejected
+  org: Fastwork Global
+  url: https://www.linkedin.com/posts/omar-quick-99_hiring-activity-7000000000002-EfGh
+  title: "Omar Quick on LinkedIn: Urgent hiring"
+  description: "Urgent hiring for Fastwork Global in Egypt. Pay a small registration fee of $50 to secure your place."
+  org_results:
+    - [https://fastworkglobal.example/, "Fastwork Global", "Jobs"]
+
+- id: scam-2
+  label: rejected
+  org: Prime Jobs Hub
+  url: https://www.linkedin.com/posts/adam-fast-2_hiring-activity-7000000000021-Uu
+  title: "Adam Fast on LinkedIn: hiring now"
+  description: "Hiring for Prime Jobs Hub, open to Egypt. Earn $900 per week from home. Message me on WhatsApp to start."
+  org_results:
+    - [https://primejobshub.example/, "Prime Jobs Hub", "Home"]
+
+- id: scam-3
+  label: rejected
+  org: Golden Desk
+  url: https://www.linkedin.com/posts/sami-easy-3_hiring-activity-7000000000022-Vv
+  title: "Sami Easy on LinkedIn: hiring"
+  description: "Hiring support agents for Golden Desk across the Middle East. No interview needed. Email goldendesk.hr@gmail.com today."
+  org_results:
+    - [https://golden-desk.example/, "Golden Desk", "Support outsourcing"]
+
+- id: scam-4
+  label: rejected
+  org: Zentrix Hirings
+  url: https://www.linkedin.com/posts/hana-ghost-4_hiring-activity-7000000000023-Ww
+  title: "Hana Ghost on LinkedIn: hiring"
+  description: "Recruiting remote support staff for Zentrix Hirings in Egypt."
+  org_results: []
+
+- id: scam-5
+  label: rejected
+  org: Skyline Careers Pro
+  url: https://www.instagram.com/p/ZzZ999/
+  title: "Tamer Pro (@skyline.jobs.now) on Instagram: hiring"
+  description: "Hiring call center agents for Skyline Careers Pro in Egypt. Candidates must pay for the training kit."
+  org_results:
+    - [https://skylinecareerspro.example/, "Skyline Careers Pro", "Careers"]
+
+- id: scam-6
+  label: rejected
+  org: Nova Placement
+  url: https://www.linkedin.com/posts/fady-nova-6_hiring-activity-7000000000024-Xx
+  title: "Fady Nova on LinkedIn: hiring"
+  description: "Hiring remote support for Nova Placement, open to MENA. Contact me on Telegram only."
+  org_results:
+    - [https://forum.example/t/77, "Nova Placement fraud warning", "Nova Placement asked people for money"]
+
+- id: scam-7
+  label: rejected
+  org: Gulf Dream Jobs
+  url: https://www.linkedin.com/posts/ali-dream-7_hiring-activity-7000000000025-Yy
+  title: "Ali Dream on LinkedIn: hiring"
+  description: "Hiring for Gulf Dream Jobs, open to candidates in Egypt. Guaranteed job for everyone. A visa fee applies after the offer."
+  org_results:
+    - [https://gulfdreamjobs.example/, "Gulf Dream Jobs", "Home"]
+
+- id: unclear-1
+  label: new
+  org: Bluepine Partners
+  url: https://www.linkedin.com/posts/sara-sample-7_hiring-activity-7000000000004-MnOp
+  title: "Sara Sample on LinkedIn: hiring"
+  description: "Recruiting remote support staff for Bluepine Partners, open to the Middle East."
+  org_results:
+    - [https://www.crunchbase.com/org/bluepine, "Bluepine Partners - Crunchbase", ""]
+
+- id: unclear-2
+  label: new
+  org: Lumen Talent
+  url: https://www.linkedin.com/posts/dina-test-8_hiring-activity-7000000000031-Za
+  title: "Dina Test on LinkedIn: hiring"
+  description: "Hiring support engineers for Lumen Talent across EMEA."
+  org_results: null
+
+- id: unclear-3
+  label: new
+  org: Riverstone Hiring
+  url: https://www.linkedin.com/posts/mai-river-9_hiring-activity-7000000000032-Zb
+  title: "Mai River on LinkedIn: hiring"
+  description: "Hiring app support for Riverstone Hiring, open to Egypt. Questions on WhatsApp welcome."
+  org_results:
+    - [https://riverstonehiring.example/, "Riverstone Hiring", "Home"]
+
+- id: unclear-4
+  label: new
+  org: Kestrel Group
+  url: https://www.linkedin.com/posts/nour-sample-10_hiring-activity-7000000000033-Zc
+  title: "Nour Sample on LinkedIn: hiring"
+  description: "Hiring technical support staff at Kestrel Group, open to Africa."
+  org_results:
+    - [https://www.linkedin.com/company/kestrel-group, "Kestrel Group | LinkedIn", "Kestrel Group is a holding company"]

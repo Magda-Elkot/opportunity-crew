@@ -1,4 +1,4 @@
-"""Command line entry point: `opportunity-crew discover` and `opportunity-crew list`."""
+"""Command line: `opportunity-crew discover`, `list` and `recruiters`."""
 
 from __future__ import annotations
 
@@ -51,6 +51,18 @@ def summary(outcome: RunOutcome) -> str:
         lines.append("Rejected after verification:")
         for p, reason in res.rejected[:10]:
             lines.append(f"  {p.title} at {p.company}: {reason}")
+    rec = outcome.recruiters
+    if rec is not None:
+        lines.append("")
+        lines.append(
+            f"Recruiters: results {c.get('recruiter_hits', 0)}, "
+            f"checked {c.get('recruiters_checked', 0)}, to verify {c.get('recruiters_new', 0)}, "
+            f"rejected {c.get('recruiters_rejected', 0)}, drafts {c.get('outreach_drafts', 0)}"
+        )
+        for f in rec.found:
+            lines.append(f"  [{f.recruiter_id}] {f.lead.name}, {f.lead.org} | {f.lead.status}")
+            lines.append(f"       {f.reason}")
+            lines.append(f"       {f.lead.profile_url}")
     if r.problems:
         lines.append("")
         lines.append("Problems:")
@@ -59,7 +71,12 @@ def summary(outcome: RunOutcome) -> str:
 
 
 def cmd_discover(args: argparse.Namespace) -> int:
-    outcome = run_discovery(_paths(args), rules_only=args.rules_only, use_flow=not args.no_flow)
+    outcome = run_discovery(
+        _paths(args),
+        rules_only=args.rules_only,
+        use_flow=not args.no_flow,
+        find_recruiters=not args.skip_recruiters,
+    )
     print(summary(outcome))
     return 0
 
@@ -81,12 +98,51 @@ def cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_recruiters(args: argparse.Namespace) -> int:
+    db = _paths(args).db
+    if not db.exists():
+        print(f"No store yet at {db}. Run `opportunity-crew discover` first.")
+        return 1
+    with Store(db) as store:
+        stored = store.list_recruiters(status=args.status)
+        if not stored:
+            print("No recruiters stored.")
+        for sr in stored:
+            lead, ch = sr.lead, sr.lead.checks
+            print(
+                f"[{sr.id}] {lead.status:<9} {lead.name}, {lead.title or 'title not stated'}, "
+                f"{lead.org}"
+            )
+            print(f"      profile {lead.profile_url}")
+            if lead.source_url:
+                print(f"      found on {lead.source_url}")
+            print(
+                f"      person {_tri(ch.person_real)}, organisation {_tri(ch.org_real)}, "
+                f"charges candidates {_tri(ch.charges_candidates)}"
+            )
+            if ch.scam_signals:
+                print(f"      signals: {'; '.join(ch.scam_signals)}")
+            if ch.notes:
+                print(f"      {ch.notes}")
+            for d in store.list_outreach_drafts(sr.id):
+                print(f"      Draft ({d.written_by}), for you to edit and send yourself:")
+                print(f"        Note: {d.connection_note}")
+                for line in d.message.splitlines():
+                    print(f"        {line}")
+    return 0
+
+
+def _tri(value: bool | None) -> str:
+    return "unknown" if value is None else ("yes" if value else "no")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="opportunity-crew")
     sub = parser.add_subparsers(dest="command", required=True)
     for name, func, help_text in (
         ("discover", cmd_discover, "find, verify and rank roles"),
         ("list", cmd_list, "list live roles in the store"),
+        ("recruiters", cmd_recruiters, "list recruiters, their checks and outreach drafts"),
     ):
         p = sub.add_parser(name, help=help_text)
         p.add_argument("--profile", help="search profile YAML (default config/search_profile.yaml)")
@@ -97,6 +153,13 @@ def main(argv: list[str] | None = None) -> int:
         if name == "discover":
             p.add_argument("--rules-only", action="store_true", help="no agents, rules only")
             p.add_argument("--no-flow", action="store_true", help="run steps without the Flow")
+            p.add_argument(
+                "--skip-recruiters", action="store_true", help="roles only, no recruiter search"
+            )
+        if name == "recruiters":
+            p.add_argument(
+                "--status", choices=["new", "checked", "rejected", "contacted"], help="filter"
+            )
     args = parser.parse_args(argv)
     return int(args.func(args))
 

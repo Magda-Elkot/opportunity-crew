@@ -19,17 +19,10 @@ SRC = Path(__file__).resolve().parents[2] / "src" / "opportunity_crew"
 
 PENDING: dict[str, int] = {
     # path: phase that will read it
-    "SearchProfile.recruiters.per_run": 3,
-    "SearchProfile.recruiters.allowed_public_sources": 3,
-    "SearchProfile.recruiters.never": 3,
     "SearchProfile.approvals.shortlist": 5,
     "SearchProfile.approvals.documents": 5,
     "SearchProfile.approvals.send_messages": 5,
     "SearchProfile.approvals.apply": 5,
-    "CandidateConfig.name": 4,
-    "CandidateConfig.contact.location": 4,
-    "CandidateConfig.contact.phone": 4,
-    "CandidateConfig.contact.email": 4,
 }
 
 
@@ -79,7 +72,7 @@ def test_pending_entries_exist() -> None:
 
 
 def test_pending_phases_are_later() -> None:
-    assert all(phase >= 3 for phase in PENDING.values())
+    assert all(phase >= 4 for phase in PENDING.values())
 
 
 def test_every_other_field_is_read_by_code() -> None:

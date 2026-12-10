@@ -455,3 +455,38 @@ run through the crew's verify step with agents on:
 
 A live discovery run with agents (example profile): 424 leads, 10 titles fit, 4 pages live, all
 4 correctly rejected as restricted to other regions, 16 Firecrawl credits within the cap.
+
+### 2026-12-10: Phase 3 build notes and deviations
+
+1. Agents have no tools, as in Phase 2. The Recruiter Scout reads one search result at a time;
+   the flow runs the searches and the checks.
+2. Sources are read through Firecrawl search results only (title and snippet). LinkedIn and
+   Instagram pages are never fetched, which keeps to their terms and needs no login. A LinkedIn
+   profile URL is derived from the post URL; an Instagram profile from the `@handle` in the title.
+3. `ProfileCheckTool` uses one paid search per organisation (2 credits) for its own website and
+   public complaints. It skips the search when the result already shows a fee or two scam
+   signals. `person_real` is true only when a LinkedIn or Instagram result, or a page on the
+   organisation's own website, names both the person and the organisation. Unknown is never
+   reported as false, except `org_real` when a search for the organisation returns nothing.
+4. New config: `recruiters.credits_per_run` (default 6), split from the run cap before discovery
+   (`BudgetMeter.split`). `allowed_public_sources` accepts only `web`,
+   `linkedin_public_posts` and `instagram_public_posts`. `never` must keep all six default
+   actions. `per_run` counts usable recruiters (checked or to verify), not rejected ones.
+5. Contracts: `RecruiterLead` gained `source_url` and `evidence`; `RecruiterChecks` gained
+   `org_website` and `notes`. `OutreachDraft` now carries provenance and `written_by`
+   (agent or template).
+6. Store: only a person sets `contacted`, and a refresh keeps it; drafts are refused unless the
+   recruiter is `checked` (or `contacted`).
+7. The Outreach Writer moved from "Later" to Phase 3, as the Phase 3 deliverable says. Drafts
+   pass `ClaimLint` against the fact registry (the Fact Checker comes in Phase 4). Without an
+   agent, a template copies registry facts word for word.
+8. Results the rules cannot read (web pages) are not marked as seen, so a later run with agents
+   reads them.
+9. `CandidateConfig.name` and `contact.*` are now read (drafts, ClaimLint allowed text) and left
+   the pending list of the config coverage test.
+
+Not done in Phase 3, to be decided:
+- No live run yet: it needs `FIRECRAWL_API_KEY`. The rule patterns for LinkedIn and Instagram
+  result titles follow common search result formats and are not yet checked on real results.
+- The organisation check could also read the organisation's own site for fee statements
+  (1 credit). Left out to keep the credit cost at 2 per recruiter.

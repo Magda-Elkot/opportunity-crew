@@ -13,7 +13,8 @@ The full plan is in [docs/plan.md](docs/plan.md).
 | 0. Spike | Done |
 | 1. Foundations | Done |
 | 2. Discovery Crew | Done |
-| 3. Recruiter Crew | Not started |
+| 3. Recruiter Crew | Built; waiting for a live run (needs `FIRECRAWL_API_KEY`) |
+| 4. Application Crew | Not started |
 
 ## Setup
 
@@ -145,3 +146,54 @@ When no API key is set for the model in `config/llm.yaml`, the run uses rules on
 `tests/evals/test_eligibility_eval.py` checks the rule-based eligibility step on 20 labelled,
 fictional cases: at least 90 percent agreement and no "eligible" on a posting labelled
 "excluded". All tests run without network or LLM.
+
+## Phase 3: Recruiter Crew
+
+After discovery, the same run looks for recruiters who place candidates in the target region,
+checks them against public signals, and drafts outreach for the ones that pass. Nothing is sent:
+the drafts wait in the store for you to edit and send from your own account.
+
+```bash
+uv run opportunity-crew discover                     # roles, then recruiters
+uv run opportunity-crew discover --skip-recruiters   # roles only
+uv run opportunity-crew recruiters                   # stored recruiters, checks and drafts
+uv run opportunity-crew recruiters --status checked
+```
+
+Recruiter search needs `FIRECRAWL_API_KEY`. Without it the step is skipped and the run says so.
+
+### What the recruiter step does
+
+| Step | Done by | Notes |
+|---|---|---|
+| Search | Code | One query per source in `recruiters.allowed_public_sources` and role family, rotated daily. Only search result titles and snippets are read: LinkedIn and Instagram pages are never opened, and nothing logs in |
+| Deduplicate | Code | Against stored recruiters (profile and post URLs) and results already read (`seen`) |
+| Read | Recruiter Scout agent, or rules | Name, title, organisation, a quote naming the target region, contact method, scam signals. The guardrail rejects names, organisations and quotes not copied from the result, guessed emails, and contact methods that need a login or lookup. Rules read LinkedIn and Instagram titles only; web pages need the agent |
+| Check | Code (`ProfileCheckTool`) | Fee statements and scam signals in the result; one search for the organisation (its own website, public complaints). Skipped when the result already shows a fee or two scam signals |
+| Decide | Code | `rejected`: charges a fee, no public trace of the organisation, or two or more scam signals. `checked`: person and organisation found and no signals. Otherwise `new` (a person verifies) |
+| Draft | Outreach Writer agent, or a template | Only for `checked` recruiters. Every draft passes `ClaimLint` against the fact registry: no numbers, tools, links or emails beyond the facts and the contact line, no em dashes |
+| Store and report | Code | Recruiters with checks and evidence, drafts, and counts and credits in the run log row |
+
+Checks are public signals, not proof. Only a person can mark a recruiter `contacted`; drafts are
+refused for recruiters that are not `checked`; `recruiters.never` cannot drop any of the six
+forbidden actions (login, message, connect, follow, paid email lookup, guessing emails).
+
+Credits: `recruiters.credits_per_run` (6 in the example) is split from `budget.credits_per_run`
+before discovery starts, so discovery cannot spend it. A search costs 2 credits, so 6 credits is
+one search and two organisation checks, or three searches and no checks. With too few credits,
+recruiters stay `new` and get no draft.
+
+### Phase 3 modules
+
+| Module | Does |
+|---|---|
+| `tools/profile_check.py` | `ProfileCheckTool`: rule reading of search results, fee and scam signals, organisation check, and `decide` |
+| `agents/recruiter_scout.py`, `agents/outreach_writer.py` | The two agents, with no tools |
+| `tasks/recruiter_tasks.py`, `crews/recruiter_crew.py` | Prompts, guardrails, the outreach template; `CrewJudge` runs these agents too, so a run has one token cap |
+| `services/recruiters.py` | The steps above, no Flow imports |
+| `tools/budget.py` | `BudgetMeter.split` holds back the recruiter share |
+
+`tests/evals/test_recruiter_checks_eval.py` runs 18 labelled, fictional cases (7 legitimate, 7
+scam-style, 4 to verify). Targets: no scam-style case marked `checked`, no legitimate case
+`rejected`, at least 85 percent agreement. The rules agree on 17 of 18; the miss is a
+legitimate agency named by a third-party scam warning, which goes to `new` for a person to check.
