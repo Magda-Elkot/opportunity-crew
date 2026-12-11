@@ -162,14 +162,33 @@ def test_stops_at_per_run_maximum(profile, store: Store, outreach) -> None:
 
 
 def test_small_budget_leaves_recruiters_to_verify(profile, store: Store, outreach) -> None:
-    # 4 credits: two searches, nothing left to check organisations.
-    service = build_recruiters(profile, build_web(), store, outreach, credits=4)
+    # 2 credits: the first search always runs, nothing is left to check organisations.
+    service = build_recruiters(
+        profile,
+        build_web(),
+        store,
+        outreach,
+        credits=2,
+        allowed_public_sources=["linkedin_public_posts"],
+    )
     result = service.run()
     statuses = {f.lead.name: f.lead.status for f in result.found}
     assert statuses["Nadia Fictional"] == "new"  # not checked, so no draft
     assert statuses["Omar Quick"] == "rejected"  # its own text is enough
     assert result.counts.get("outreach_drafts", 0) == 0
-    assert service.tools.budget.used() == 4
+    assert service.tools.budget.used() == 2
+
+
+def test_searches_leave_room_for_one_organisation_check(profile, store, outreach) -> None:
+    # 6 credits, as in the example profile. Three searches would leave nothing for checks.
+    service = build_recruiters(profile, build_web(), store, outreach, credits=6)
+    service.today = date(2026, 12, 4)  # linkedin first
+    result = service.run()
+    statuses = {f.lead.name: f.lead.status for f in result.found}
+    assert statuses["Nadia Fictional"] == "checked" and result.counts["outreach_drafts"] == 1
+    # LinkedIn search, then Northstar and Bluepine checks: no room for another search.
+    assert result.counts["recruiter_queries_held_back"] == 2
+    assert service.tools.budget.used() == 6
 
 
 def test_without_key_or_registry(profile, store: Store, outreach) -> None:
@@ -258,7 +277,8 @@ def test_report_says_why_results_were_not_stored(profile, store, outreach) -> No
         RunReport(run_id="run-1", started_at=NOW, counts={}, budget_used={})
     )
     line = next(p for p in report.problems if p.startswith("recruiter results not stored:"))
-    assert "x1" in line
+    assert "not a recruiter x1" in line  # the company page, in the rules' own words
+    assert "an agent reads others x1" in line  # the web page the rules cannot read
 
 
 class AgentJudge(RulesOnlyJudge):

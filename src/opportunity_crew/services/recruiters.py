@@ -33,8 +33,9 @@ from opportunity_crew.tasks.recruiter_tasks import (
 from opportunity_crew.tools.budget import BudgetExhausted, BudgetMeter
 from opportunity_crew.tools.dedupe import url_key
 from opportunity_crew.tools.evidence import INJECTION
-from opportunity_crew.tools.firecrawl import Firecrawl
+from opportunity_crew.tools.firecrawl import Firecrawl, search_credits
 from opportunity_crew.tools.profile_check import (
+    ORG_SEARCH_RESULTS,
     RULES_CANNOT_READ,
     ProfileCheckTool,
     decide,
@@ -61,6 +62,11 @@ JOB_BOARDS = (
     "dynamitejobs.com",
     "euremotejobs.com",
     "crossover.com",
+    "monster.com",
+    "builtin.com",
+    "himalayas.app",
+    "remote.co",
+    "remote.io",
     "remoteok.com",
     "remotive.com",
     "ziprecruiter.com",
@@ -74,6 +80,13 @@ SOURCE_FILTERS: dict[RecruiterSource, str] = {
         ["-site:linkedin.com", "-site:instagram.com", *(f"-site:{d}" for d in JOB_BOARDS[:5])]
     ),
 }
+
+
+def _skip_kind(reason: str) -> str:
+    """A skip reason for the report: fixed reasons as they are, an agent's own words grouped."""
+    if reason == "job board" or reason == RULES_CANNOT_READ or reason.startswith("source '"):
+        return reason
+    return "not a recruiter"
 
 
 def is_job_board(url: str) -> bool:
@@ -228,8 +241,14 @@ class RecruiterService:
 
     def _search(self, high: int, known: set[str]) -> None:
         fc = self.tools.firecrawl
-        for query in self.queries():
+        # A recruiter found without credits left for the organisation check stays unchecked and
+        # gets no draft, so every search after the first leaves room for one check.
+        room = search_credits(SEARCH_RESULTS) + search_credits(ORG_SEARCH_RESULTS)
+        for n, query in enumerate(self.queries()):
             if len(self.result.usable) >= high or not fc.available:
+                break
+            if n and self.tools.budget.remaining("firecrawl") < room:
+                self._count("recruiter_queries_held_back", len(self.queries()) - n)
                 break
             hits = fc.search(query.text, SEARCH_RESULTS)
             self._count("recruiter_hits", len(hits))
@@ -331,13 +350,11 @@ class RecruiterService:
 
     def skip_summary(self) -> list[str]:
         """One line naming why recruiter results were not stored, most common reason first."""
-        reasons = Counter(reason[:80] for _, reason in self.result.skipped)
+        reasons = Counter(_skip_kind(reason) for _, reason in self.result.skipped)
         if not reasons:
             return []
-        parts = [f"{reason} x{n}" for reason, n in reasons.most_common(5)]
-        more = len(reasons) - 5
-        tail = f"; {more} other reasons" if more > 0 else ""
-        return [f"recruiter results not stored: {'; '.join(parts)}{tail}"]
+        parts = "; ".join(f"{reason} x{n}" for reason, n in reasons.most_common())
+        return [f"recruiter results not stored: {parts}"]
 
     def extend_report(self, report: RunReport) -> RunReport:
         """Add this step's counts, problems and credits to the run report."""

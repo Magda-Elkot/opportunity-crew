@@ -644,4 +644,19 @@ Changes:
 - The run report now says why recruiter results were not stored, most common reason first.
 
 Offline check on the cached results of that run: all 10 web results are job boards and would
-be dropped without an agent call. The new queries still need one live run (6 credits).
+be dropped without an agent call.
+
+Live run of the recruiter step alone (6 credits, about 78,000 tokens, Haiku 5.5): 30 results,
+one recruiter stored (an EMEA talent acquisition recruiter at a large company), 2 job boards
+dropped, 27 read by the agent and rejected. Reading the snippets, the rejections were right:
+company job ads, job-alert accounts, a post hiring a recruiter, a "worldwide" found only in a
+comment. LinkedIn gave the recruiter-like results; Instagram gave none (9 agent reads).
+
+Fixes from that run:
+- The three searches spent all 6 credits, so the stored recruiter's organisation was never
+  checked and it stayed `new` with no draft. Every search after the first now needs room for
+  one organisation check; queries held back are counted (`recruiter_queries_held_back`). With 6
+  credits a run makes one or two searches; the daily rotation covers every source in turn.
+- Five more job boards slipped through (Monster, Built In, Himalayas, remote.co, remote.io)
+  and were added.
+- The report groups the agent's own words as "not a recruiter", so the summary is one line.
