@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "phase-*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+      - name: LibreOffice for the one-page check (3.11 only, to keep the other job fast)
+        if: matrix.python == '3.11'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice-writer fonts-liberation
+      - run: uv sync --frozen
+      - run: uv run ruff check src tests app
+      - run: uv run ruff format --check src tests app
+      # No network and no API keys: every test uses fakes. Live-agent evals skip themselves.
+      - run: uv run pytest -q
+        env:
+          CREWAI_TRACING_ENABLED: "false"
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f docker/Dockerfile -t opportunity-crew .
+      - name: The image runs the CLI from a clean build
+        run: docker run --rm opportunity-crew opportunity-crew --help

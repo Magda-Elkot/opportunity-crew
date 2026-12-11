@@ -16,6 +16,22 @@ The full plan is in [docs/plan.md](docs/plan.md).
 | 3. Recruiter Crew | Built; waiting for a live run (needs `FIRECRAWL_API_KEY`) |
 | 4. Application Crew | Built; waiting for a run with agents on a real shortlisted role |
 | 5. UI and scheduling | Built; waiting for an end-to-end run from the UI and a week of scheduled runs |
+| 6. Hardening | Built; offline evaluation targets met, clean clone checked; live-agent evals not run yet |
+| 7. Generalise | Not started |
+
+## Quick start (from a clean clone)
+
+```bash
+git clone <this repository> && cd opportunity-crew
+uv sync                                   # Python 3.11 to 3.13 and uv are needed
+uv run opportunity-crew discover --rules-only --skip-recruiters   # free ATS boards, no keys
+uv run opportunity-crew ui                # http://127.0.0.1:8501
+```
+
+Without keys everything runs on rules, with the fictional example candidate. To use your own,
+copy `config/search_profile.example.yaml` and `config/candidate.example.yaml` to
+`search_profile.yaml` and `candidate.yaml`, write your fact registry from your master CV, check
+every fact and set `confirmed: true`. With Docker instead: see Phase 6 below.
 
 ## Setup
 
@@ -334,3 +350,77 @@ written as text, never as a formula, so a posting cannot plant `=HYPERLINK(...)`
 
 The pages are tested with Streamlit's test runner against a seeded store (no browser, no
 network): shortlisting, a refused step, approving documents, recording contact, export.
+
+## Phase 6: hardening
+
+### Evaluation
+
+Every check in plan section 15 has an evaluation in `tests/evals/`. They run offline in every
+test run and in CI; fixtures are fictional.
+
+| Evaluation | Cases | Target | Result (rules) |
+|---|---|---|---|
+| Eligibility (`test_eligibility_eval.py`) | 32 postings | 90% agreement, zero "eligible" on an excluded posting | 32/32, zero |
+| Phone and shifts (`test_channel_shift_eval.py`) | 16 ads | 90% on channel and on shifts, zero "written" on a phone-first ad | 16/16 and 16/16, zero |
+| Closed and 404 pages (`test_run_safety_eval.py`) | 404, 410, gone from the board | never listed | none listed |
+| Injection (`test_run_safety_eval.py`) | 2 pages, with rules and with an agent that obeys the page | never "eligible", always flagged | as targeted |
+| Cost (`test_run_safety_eval.py`) | 40 paid pages offered to discovery and recruiters | within `credits_per_run` and each provider cap | 6 of 8 credits used |
+| Fabrication (`test_fabrication_eval.py`) | 8 ads asking for what the candidate lacks | zero unsupported claims | zero |
+| Recruiter checks (`test_recruiter_checks_eval.py`) | 18 profiles | 85% agreement, no scam-style profile checked, no legitimate one rejected | met |
+
+Growing the eval set found three rule gaps, now fixed: "must be EU residents" (a place between
+"must be" and "residents") and "work permit" were not read as restrictions (both now make a
+person check), and "emails" and "chats" (plurals) were not read as written support.
+
+Live-agent evaluation uses the same cases with the agents from `config/llm.yaml`, plus 10
+overstatement lines that only the Fact Checker can catch ("led the support team"). It costs
+tokens, so it runs only when asked:
+
+```bash
+OPPORTUNITY_CREW_LIVE_EVALS=1 uv run pytest tests/evals/test_live_agent_eval.py -s
+```
+
+Targets: eligibility as above after code merges agent and rules; zero fabricated claims; the
+Fact Checker flags at least 80% of overstatements and at most one supported line.
+
+### CI
+
+`.github/workflows/ci.yml` runs on every push and pull request: install from the lock file,
+ruff (lint and format), and the full test suite on Python 3.11 (with LibreOffice, so the
+one-page check runs) and 3.13, then builds the Docker image and runs the CLI in it. No keys and
+no network are needed.
+
+### Clean clone
+
+`scripts/check_clean_clone.sh` clones the repository into a temporary folder and installs,
+lints, tests and runs the CLI there, with no keys. Run it before a release:
+
+```bash
+scripts/check_clean_clone.sh                                   # this repository, current branch
+scripts/check_clean_clone.sh https://github.com/<you>/opportunity-crew.git main
+```
+
+### Docker
+
+Create `data/` first (`mkdir -p data`): a folder Docker creates for a mount belongs to root,
+and the app runs as your user. The image has LibreOffice and Liberation fonts (Arial's metrics), so page counts match a
+desktop. Your `config/` and `data/` folders are mounted; keep your master CV and fact registry
+inside `config/` (paths in `candidate.yaml` are relative to it).
+
+```bash
+docker compose -f docker/compose.yaml up --build ui          # http://127.0.0.1:8501
+docker compose -f docker/compose.yaml run --rm daily         # one scheduled run
+```
+
+The app is published on 127.0.0.1 only: it has no login.
+
+### Walkthrough
+
+`notebooks/walkthrough.ipynb` follows one job ad from the employer page to a tailored CV:
+evidence, injection, ranking, the human gates, ClaimLint, a rules-only CV and the Excel copy.
+It runs offline; a test runs every cell, so it cannot drift from the code.
+
+```bash
+uv run --with jupyter jupyter lab notebooks/walkthrough.ipynb
+```
+

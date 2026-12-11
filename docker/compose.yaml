@@ -1,0 +1,31 @@
+# Run from the repository root:
+#   docker compose -f docker/compose.yaml up ui            # app at http://127.0.0.1:8501
+#   docker compose -f docker/compose.yaml run --rm daily   # one scheduled run
+# Your config/ and data/ folders are mounted, so the store and documents stay on your disk.
+services:
+  ui:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: opportunity-crew
+    user: "${UID:-1000}:${GID:-1000}"
+    env_file:
+      - path: ../.env
+        required: false
+    volumes:
+      - ../config:/app/config:ro
+      - ../data:/app/data
+    ports:
+      - "127.0.0.1:8501:8501"   # this computer only: the app has no login
+
+  daily:
+    image: opportunity-crew
+    user: "${UID:-1000}:${GID:-1000}"
+    env_file:
+      - path: ../.env
+        required: false
+    volumes:
+      - ../config:/app/config:ro
+      - ../data:/app/data
+    command: ["opportunity-crew", "daily"]
+    profiles: ["jobs"]

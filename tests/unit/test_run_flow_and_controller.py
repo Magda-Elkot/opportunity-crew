@@ -306,3 +306,28 @@ def test_cli_mark_recruiter_and_export(tmp_path: Path, capsys) -> None:
     assert (tmp_path / "exports" / "opportunity_crew.xlsx").is_file()
     with pytest.raises(SystemExit):  # the system-only status is not even offered
         cli.main(["mark", "documents_ready", ready, "--db", str(db)])
+
+
+def test_collecting_the_live_evals_leaves_the_environment_alone(tmp_path, monkeypatch) -> None:
+    """Importing the live-eval module must not copy .env keys into this test session."""
+    import importlib
+    import os
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tests" / "evals"))
+    monkeypatch.setattr(run_controller_module(), "ROOT", tmp_path)  # a .env with a fake key
+    (tmp_path / ".env").write_text("FIRECRAWL_API_KEY=fc-should-not-leak\n")
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "llm.yaml").write_text((ROOT / "config" / "llm.yaml").read_text())
+    monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
+    sys.modules.pop("test_live_agent_eval", None)
+    module = importlib.import_module("test_live_agent_eval")
+    assert os.environ.get("FIRECRAWL_API_KEY") is None
+    assert module.ENV["FIRECRAWL_API_KEY"] == "fc-should-not-leak"
+    sys.modules.pop("test_live_agent_eval", None)
+
+
+def run_controller_module():
+    from opportunity_crew.controllers import run_controller
+
+    return run_controller

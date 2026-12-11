@@ -29,7 +29,16 @@ _STRONG_RESTRICTIONS = [
     r"\bwill(?:ing)? to relocate\b",
 ]
 # Weak signals: recorded, but alone they only make the decision "to verify".
-_WEAK_RESTRICTIONS = [r"\bhybrid\b", r"\bbased (?:in|out of)\b", r"\bvisa\b"]
+_WEAK_RESTRICTIONS = [
+    r"\bhybrid\b",
+    r"\bbased (?:in|out of)\b",
+    r"\bvisa\b",
+    r"\bwork permit\b",
+    # "must be EU residents", "must be a US citizen". Weak, not strong: the place is often an
+    # adjective ("Egyptian residents") that no proof term matches, and a strong signal would
+    # drop a role the candidate can take. A person checks instead.
+    r"\bmust (?:be|hold) (?:an? )?\w+(?: \w+)? (?:residents?|citizens?|nationals?|nationality)\b",
+]
 _NEGATION = re.compile(r"\b(not|except|excluding|cannot|can't|unable|outside of)\b", re.I)
 # A proof term counts only in a sentence about who can be hired or where the work is done.
 # "Our teams span Europe, the Middle East and Africa" describes the company, not the role.
@@ -95,7 +104,7 @@ _PERIODS: list[tuple[re.Pattern[str], PayPeriod]] = [
 ]
 
 _WRITTEN = re.compile(
-    r"\b(e-?mail|chat|tickets?|ticketing|written|async\w*|zendesk|intercom)\b", re.I
+    r"\b(e-?mails?|chats?|live chat|tickets?|ticketing|written|async\w*|zendesk|intercom)\b", re.I
 )
 _PHONE_STRONG = re.compile(
     r"\b(inbound calls?|outbound calls?|phone support|voice support|call (?:center|centre)|"

@@ -47,6 +47,12 @@ def ex(profile: SearchProfile) -> EvidenceExtractor:
         ("Interview: virtual onsite, 120 minutes.", None, "to_verify"),
         # A plain "Remote" entry: not tied to the city also listed.
         ("You will reply to tickets.", "Remote; San Francisco (Remote)", "to_verify"),
+        # Residency or citizenship with a place between the words (Phase 6 eval miss).
+        ("Applicants must be EU residents.", "Remote - EMEA", "to_verify"),
+        ("Applicants must be EU residents.", None, "to_verify"),
+        ("Candidates must be Egyptian residents.", None, "to_verify"),  # never dropped
+        ("You must be a US citizen.", None, "to_verify"),
+        ("You will need a valid work permit.", None, "to_verify"),
     ],
 )
 def test_eligibility_rules(ex: EvidenceExtractor, text: str, location: str | None, expected: str):

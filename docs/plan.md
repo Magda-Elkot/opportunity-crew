@@ -557,3 +557,28 @@ Not done in Phase 5, to be decided:
 - No end-to-end run from the UI on real data yet, and no week of scheduled runs.
 - Runs started in the app block the page until they finish (a run takes minutes).
 
+### 2026-12-11: Phase 6 build notes and deviations
+
+1. Evaluation set: eligibility grew from 20 to 32 cases; new sets for phone and shift
+   classification (16), run safety (closed and 404 pages, injection with an obedient agent,
+   cost across discovery and recruiters) and Fact Checker overstatement (10, live only).
+   All offline targets are met with rules.
+2. The new cases found three rule gaps, fixed with tests: residency or citizenship with a place
+   in between ("must be EU residents") and "work permit", both as weak restrictions (a strong
+   one would drop "must be Egyptian residents", since no proof term matches the adjective),
+   and plural "emails"/"chats" as written support.
+3. Live-agent evaluation (`tests/evals/test_live_agent_eval.py`) runs the same cases with the
+   agents, only when `OPPORTUNITY_CREW_LIVE_EVALS=1` and a key are set. Not run yet: it costs
+   tokens (estimate below 300,000 across Haiku and Sonnet).
+4. CI: GitHub Actions, Python 3.11 (with LibreOffice) and 3.13, ruff lint and format check,
+   tests, and a Docker build that runs the CLI. Tests need no keys and no network.
+5. Docker: one image (LibreOffice, Liberation fonts, non-root), compose services `ui` (published
+   on 127.0.0.1 only) and `daily`. `opportunity-crew ui` gained `--address` for the container.
+6. Clean clone: `scripts/check_clean_clone.sh` installs, lints, tests and runs the CLI in a fresh
+   clone with no keys. Passed on the Phase 6 branch.
+7. The walkthrough notebook runs offline on the example candidate and is executed by a test, so
+   it stays in step with the code. Jupyter is not a dependency (`uv run --with jupyter`).
+
+Not done in Phase 6, to be decided:
+- The live-agent evaluation needs a run with keys before the agent targets can be called met.
+

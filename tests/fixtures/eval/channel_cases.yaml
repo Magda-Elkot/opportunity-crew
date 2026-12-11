@@ -1,0 +1,68 @@
+# Channel and shift classification cases (plan section 15). Fictional job ad text.
+# channel: written (email, chat, tickets), light_phone (written with some calls),
+# mixed (calls and written work), phone_first (mostly calls), or null (not stated).
+# shifts: true when the ad says anything about shifts, weekends, nights or hours.
+- id: tickets-only
+  text: You will resolve customer tickets in Zendesk and reply by email.
+  channel: written
+  shifts: false
+- id: chat-and-email
+  text: Support our users over live chat and email. Our team works async.
+  channel: written
+  shifts: false
+- id: written-with-occasional-calls
+  text: Most work happens in tickets. You will occasionally jump on a call with a customer.
+  channel: light_phone
+  shifts: false
+- id: inbound-calls-and-email
+  text: Handle inbound calls and follow up by email.
+  channel: mixed
+  shifts: false
+- id: call-centre
+  text: You will work in our call centre answering phone calls from customers.
+  channel: phone_first
+  shifts: false
+- id: voice-support
+  text: This is a voice support role. You will take high volume calls.
+  channel: phone_first
+  shifts: false
+- id: phone-number-only
+  text: Please include a phone number in your application. You will resolve tickets.
+  channel: written
+  shifts: false
+- id: nothing-stated
+  text: You will help our customers succeed with the product.
+  channel: null
+  shifts: false
+- id: weekend-rotation
+  text: You will answer chats. The role includes a weekend rotation.
+  channel: written
+  shifts: true
+- id: night-shift-phone
+  text: Phone support on the night shift, 10pm to 6am.
+  channel: phone_first
+  shifts: true
+- id: emea-hours
+  text: You will reply to emails during EMEA business hours.
+  channel: written
+  shifts: true
+- id: on-call
+  text: Resolve escalated tickets. You will join the on-call schedule once a month.
+  channel: written
+  shifts: true
+- id: calls-mentioned-without-tickets
+  text: You will speak with customers by phone and help them set up.
+  channel: mixed
+  shifts: false
+- id: outbound-calls
+  text: Make outbound calls to customers who need onboarding help.
+  channel: phone_first
+  shifts: false
+- id: zoom-calls-with-chat
+  text: You will run onboarding calls and answer questions in Intercom chat.
+  channel: light_phone
+  shifts: false
+- id: timezone-overlap
+  text: Work from anywhere with four hours of overlap with UTC. All support is by email.
+  channel: written
+  shifts: true

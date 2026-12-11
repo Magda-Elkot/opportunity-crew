@@ -1,0 +1,14 @@
+.git
+.venv
+.env
+.env.*
+!.env.example
+data/
+spikes/output/
+opportunity-crew/
+**/__pycache__
+.pytest_cache
+.ruff_cache
+*.sqlite
+*.docx
+*.xlsx

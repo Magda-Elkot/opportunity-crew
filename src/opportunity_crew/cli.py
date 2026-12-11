@@ -234,7 +234,7 @@ def cmd_ui(args: argparse.Namespace) -> int:
             env[var] = str(os.path.abspath(value))
     cmd = [
         sys.executable, "-m", "streamlit", "run", str(ROOT / "app" / "main.py"),
-        "--server.address", "127.0.0.1", "--server.port", str(args.port),
+        "--server.address", args.address, "--server.port", str(args.port),
         "--browser.gatherUsageStats", "false",
     ]  # fmt: skip
     return subprocess.call(cmd, env=env)
@@ -321,6 +321,11 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("ids", type=int, nargs="+", help="recruiter ids from `recruiters`")
         if name == "ui":
             p.add_argument("--port", type=int, default=8501)
+            p.add_argument(
+                "--address",
+                default="127.0.0.1",
+                help="interface to listen on; 0.0.0.0 only inside a container (there is no login)",
+            )
         if name == "recruiters":
             p.add_argument(
                 "--status", choices=["new", "checked", "rejected", "contacted"], help="filter"

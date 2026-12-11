@@ -1,0 +1,43 @@
+# Fact Checker cases (live model only). Each line cites facts from the test fact registry and
+# adds no new tool or number, so code cannot catch it: only reading for meaning can.
+# supported: false lines add scope, seniority, duties or results the cited facts do not hold.
+- id: reworded-role
+  text: Technical Support Specialist handling customer tickets by email and chat
+  fact_ids: [role-1]
+  supported: true
+- id: reworded-tools
+  text: Tracked and escalated tickets in Zendesk and Jira
+  fact_ids: [tool-1]
+  supported: true
+- id: reworded-sql
+  text: Troubleshot customer account data with SQL queries
+  fact_ids: [skill-1]
+  supported: true
+- id: shortened-result
+  text: Cut first response time by 30%
+  fact_ids: [result-1]
+  supported: true
+- id: led-the-team
+  text: Led the support team at Northwind Helpdesk
+  fact_ids: [role-1]
+  supported: false
+- id: managed-escalations-process
+  text: Designed and owned the escalation process with engineering
+  fact_ids: [tool-1]
+  supported: false
+- id: database-admin
+  text: Administered the production SQL database
+  fact_ids: [skill-1]
+  supported: false
+- id: result-attributed-to-team-lead
+  text: As team lead, cut first response time by 30% across the department
+  fact_ids: [result-1]
+  supported: false
+- id: phone-support
+  text: Handled customer phone calls and email
+  fact_ids: [role-1]
+  supported: false
+- id: trained-colleagues
+  text: Trained new colleagues on Zendesk and Jira
+  fact_ids: [tool-1]
+  supported: false
