@@ -167,6 +167,16 @@ class EvidenceExtractor:
     def has_proof_term(self, text: str) -> bool:
         return any(p.search(text) for p in self._proof)
 
+    def proves(self, quote: str) -> bool:
+        """A quote that proves eligibility the way the rules require: a proof term in a
+        sentence about hiring or where the work is done, with no negation. "Our teams span
+        Europe, the Middle East and Africa" names places but describes the company."""
+        quote = quote.strip()
+        if quote.lower().startswith("location:"):
+            hit = self._location_hit(quote.split(":", 1)[1])
+            return hit is not None and hit.kind == "proof"
+        return self._classify(quote) == "proof"
+
     # Eligibility ----------------------------------------------------------------------------
 
     def _classify(self, sentence: str) -> str | None:

@@ -383,7 +383,7 @@ class DiscoveryService:
         )
 
     def _merge_eligibility(self, ex: Extracted, review: VerifierReview) -> tuple[str, str | None]:
-        """Keep the more careful answer. 'eligible' needs a quote that names a proof term."""
+        """Keep the more careful answer. 'eligible' needs a quote that proves it by the rules."""
         if INJECTION_FLAG in ex.flags:
             # The page talks to its reader: the agent's "eligible" cannot be trusted.
             if review.eligibility == "excluded" and review.eligibility_quote:
@@ -393,8 +393,9 @@ class DiscoveryService:
             return "excluded", review.eligibility_quote
         if review.eligibility == "eligible":
             q = review.eligibility_quote or ""
-            if not self.extractor.has_proof_term(q):
-                # The agent's quote proves nothing; the rules' answer and quote stand.
+            if not self.extractor.proves(q):
+                # The agent's quote proves nothing (no proof term, or not about hiring, such as
+                # a company description): the rules' answer and quote stand.
                 return ex.eligibility, ex.eligibility_quote
             if ex.eligibility == "excluded" or ex.restriction_quotes:
                 return "to_verify", None

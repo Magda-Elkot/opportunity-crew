@@ -299,6 +299,22 @@ def _merge(service: DiscoveryService, ex: Extracted, review: VerifierReview | No
             VerifierReview(eligibility="eligible", eligibility_quote="Open to candidates in EMEA."),
             "eligible",
         ),
+        # Agent claims eligible quoting a company description: places, but not about hiring.
+        # Found by the live eval (Phase 6).
+        (
+            Extracted(eligibility="to_verify"),
+            VerifierReview(
+                eligibility="eligible",
+                eligibility_quote="Our teams span Europe, the Middle East and Africa.",
+            ),
+            "to_verify",
+        ),
+        # Agent quotes the location field: proof by the same rule as the rules' location check.
+        (
+            Extracted(eligibility="to_verify"),
+            VerifierReview(eligibility="eligible", eligibility_quote="Location: Remote - EMEA"),
+            "eligible",
+        ),
         # Agent claims eligible, but its quote names no proof term.
         (
             Extracted(eligibility="to_verify"),

@@ -16,7 +16,7 @@ The full plan is in [docs/plan.md](docs/plan.md).
 | 3. Recruiter Crew | Built; waiting for a live run (needs `FIRECRAWL_API_KEY`) |
 | 4. Application Crew | Built; waiting for a run with agents on a real shortlisted role |
 | 5. UI and scheduling | Built; waiting for an end-to-end run from the UI and a week of scheduled runs |
-| 6. Hardening | Built; offline evaluation targets met, clean clone checked; live-agent evals not run yet |
+| 6. Hardening | Done: offline and live-agent evaluation targets met, clean clone checked |
 | 7. Generalise | Done: a second field (technical writing) and candidate (Kenya) run on the same code, config only |
 
 ## Quick start (from a clean clone)
@@ -382,6 +382,20 @@ OPPORTUNITY_CREW_LIVE_EVALS=1 uv run pytest tests/evals/test_live_agent_eval.py 
 
 Targets: eligibility as above after code merges agent and rules; zero fabricated claims; the
 Fact Checker flags at least 80% of overstatements and at most one supported line.
+
+Results (2026-12-11, Haiku 5.5 for reading, Sonnet 5.5 for writing and checking):
+
+| Live evaluation | Result | Tokens |
+|---|---|---|
+| Eligibility, 32 postings | 31/32 agree, zero "eligible" on an excluded posting | 105,000 |
+| Fabrication, 8 ads | zero unsupported claims; the CV Tailor's 3 to 5 unsupported lines per CV were removed by tracing and the Fact Checker, and logged | 59,000 |
+| Overstatement, 10 lines | 100% caught, no supported line flagged | small |
+
+The one eligibility miss is careful: "Cairo, Egypt (remote)" stays "to verify". The first run
+found a real gap: the agent called a role eligible quoting a company description ("Our teams
+span Europe, the Middle East and Africa"), and code accepted any quote naming a proof term. An
+agent's "eligible" now needs a quote that proves it by the rules' own test (a proof term in a
+sentence about hiring or location); after the fix the case stays "to verify".
 
 ### CI
 

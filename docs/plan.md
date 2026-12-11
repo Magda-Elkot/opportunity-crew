@@ -607,3 +607,20 @@ Not done in Phase 6, to be decided:
 Phases 3 to 6 still wait for live runs with keys (recruiters, agents on documents, the app on
 real data, live-agent evals). No code is planned for them.
 
+### 2026-12-11: Phase 6 closed: live-agent evaluation
+
+Run with Haiku 5.5 (Verifier) and Sonnet 5.5 (CV Tailor, Fact Checker) through the AI/ML API
+gateway, about 165,000 tokens, no agent failures. All targets met:
+- Eligibility, 32 postings, after code merges agent and rules: 30/32 on the first run, then
+  31/32 after the fix below; zero "eligible" on an excluded posting.
+- Fabrication, 8 ads: zero unsupported claims in the finished files. The CV Tailor wrote 3 to 5
+  unsupported lines per CV; tracing and the Fact Checker removed and logged every one.
+- Overstatement, 10 lines: the Fact Checker caught all 6 unsupported lines and flagged none of
+  the 4 supported ones.
+
+Fix from the first run: the agent called a role eligible quoting a company description, and
+the merge accepted any quote that named a proof term. An agent's "eligible" now needs a quote
+that passes the rules' own proof test (`EvidenceExtractor.proves`: a proof term in a sentence
+about hiring or location, not negated). Remaining miss: "Cairo, Egypt (remote)" stays
+"to verify" because the agent was unsure; the careful direction.
+
