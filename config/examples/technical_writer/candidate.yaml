@@ -1,0 +1,8 @@
+# Second example candidate (Phase 7). Fictional person. Paths are relative to this file.
+name: "Amara Example"
+master_cv_path: "master_cv.md"
+fact_registry_path: "fact_registry.yaml"
+contact:
+  location: "Nairobi, Kenya"
+  phone: "+254 700 000 000"
+  email: "amara.example@example.com"

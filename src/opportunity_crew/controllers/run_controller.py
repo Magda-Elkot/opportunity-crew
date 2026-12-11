@@ -38,6 +38,7 @@ from opportunity_crew.tools.ats import AtsBoardTool
 from opportunity_crew.tools.boards import BoardFeeds
 from opportunity_crew.tools.budget import BudgetMeter
 from opportunity_crew.tools.cache import Cache
+from opportunity_crew.tools.claim_lint import profile_vocabulary
 from opportunity_crew.tools.fetch import PageFetchTool
 from opportunity_crew.tools.firecrawl import Firecrawl
 from opportunity_crew.tools.http import Http
@@ -157,7 +158,7 @@ def outreach_context(candidate: CandidateConfig, profile: SearchProfile) -> Outr
         registry = load_fact_registry(candidate)
     except ConfigError:
         return None
-    return OutreachContext(candidate, registry, profile.style)
+    return OutreachContext(candidate, registry, profile.style, tuple(profile_vocabulary(profile)))
 
 
 def run_steps(service: DiscoveryService, recruiters: RecruiterService | None) -> RunReport:

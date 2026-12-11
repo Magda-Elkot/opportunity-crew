@@ -20,6 +20,7 @@ from opportunity_crew.models.recruiter import (
 )
 from opportunity_crew.tasks.discovery_tasks import Guardrail, _pydantic
 from opportunity_crew.tools.claim_lint import ClaimLint
+from opportunity_crew.utils.profile_terms import region_terms
 from opportunity_crew.utils.text import as_data, phrase_in, quote_in, term_pattern
 
 NOTE_LIMIT = 300
@@ -28,12 +29,6 @@ _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _FORBIDDEN_CONTACT = re.compile(
     r"\b(guess\w*|look ?up|lookup|log ?in|sign ?in|password|scrape|paid email)\b", re.I
 )
-
-
-def region_terms(profile: SearchProfile) -> list[str]:
-    rules = profile.eligibility
-    terms = [rules.candidate_country, *rules.proof_terms]
-    return list(dict.fromkeys(t for t in terms if t.strip()))
 
 
 def families_text(profile: SearchProfile) -> str:
@@ -118,6 +113,7 @@ class OutreachContext:
     candidate: CandidateConfig
     registry: FactRegistry
     style: Style
+    vocabulary: tuple[str, ...] | None = None  # bundled plus role-family tools; None: bundled
 
     def lint_for(self, lead: RecruiterLead) -> ClaimLint:
         """Names and the contact line are allowed text: their numbers and email are not claims."""
@@ -126,12 +122,14 @@ class OutreachContext:
             f"{c.name} {c.contact.location} {c.contact.phone} {c.contact.email} "
             f"{lead.name} {lead.org}"
         )
-        return ClaimLint(self.registry, self.style, allowed_text=allowed)
+        return ClaimLint(
+            self.registry, self.style, allowed_text=allowed, vocabulary=self.vocabulary
+        )
 
     def headline(self) -> str:
         role = next((f for f in self.registry.facts if f.kind == "role"), None)
         if role is None:
-            return "support professional"
+            return "professional"
         return re.split(r" at |,", role.text, maxsplit=1)[0].strip()
 
     def key_facts(self, limit: int = 2) -> list[str]:

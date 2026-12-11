@@ -9,7 +9,7 @@ from __future__ import annotations
 from opportunity_crew.models.config import SearchProfile
 from opportunity_crew.models.discovery import FitAssessment
 from opportunity_crew.models.posting import VerifiedPosting
-from opportunity_crew.tools.claim_lint import default_vocabulary
+from opportunity_crew.tools.claim_lint import profile_vocabulary
 from opportunity_crew.utils.text import term_pattern
 
 
@@ -17,7 +17,8 @@ class FitRules:
     def __init__(self, profile: SearchProfile, cv_text: str, vocabulary: list[str] | None = None):
         self.profile = profile
         self.cv_text = cv_text
-        self._vocab = [(term, term_pattern(term)) for term in (vocabulary or default_vocabulary())]
+        vocab = vocabulary or profile_vocabulary(profile)
+        self._vocab = [(term, term_pattern(term)) for term in vocab]
 
     def tools_in(self, text: str) -> list[str]:
         return [term for term, pat in self._vocab if pat.search(text)]

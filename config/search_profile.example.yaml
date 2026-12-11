@@ -15,6 +15,9 @@ role_families:
     excluded_titles: ["software engineer", "data scientist", "ml engineer", "sales",
                       "account executive", "manager", "director", "head of", "principal",
                       "staff", "senior", "sr", "lead", "architect"]
+    # Tools this family's ads ask for beyond the bundled list (tools/data/tool_vocabulary.txt).
+    # Documents never claim one the fact registry lacks. Empty: the bundled list covers support.
+    tools: []
 
 experience:
   accept_years: [0, 3]       # inclusive range of required years that is accepted
@@ -25,6 +28,8 @@ eligibility:
   candidate_country: "Egypt"
   proof_terms: ["Egypt", "MENA", "Middle East", "EMEA", "Africa", "Worldwide",
                 "work from anywhere", "global hiring", "GMT+2"]
+  # Words for paid web searches (joined with OR). Few and common: long queries find less.
+  search_terms: ["Egypt", "EMEA", "worldwide"]
   default_when_unclear: "to_verify"
   exclude_when_restricted_elsewhere: true
 

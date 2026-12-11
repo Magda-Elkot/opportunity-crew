@@ -13,7 +13,8 @@ from importlib import resources
 from typing import Literal
 
 from opportunity_crew.models.candidate import FactRegistry
-from opportunity_crew.models.config import Style
+from opportunity_crew.models.config import SearchProfile, Style
+from opportunity_crew.utils.profile_terms import family_tools
 
 ViolationKind = Literal["em_dash", "link", "email", "number", "tool"]
 
@@ -38,6 +39,13 @@ def _numbers(text: str) -> set[str]:
 
 def _term_pattern(term: str) -> re.Pattern[str]:
     return re.compile(rf"(?<!\w){re.escape(term)}(?!\w)", re.IGNORECASE)
+
+
+def profile_vocabulary(profile: SearchProfile) -> list[str]:
+    """The bundled vocabulary plus the tools each role family in the profile names."""
+    bundled = default_vocabulary()
+    known = {t.lower() for t in bundled}
+    return bundled + [t for t in family_tools(profile) if t.lower() not in known]
 
 
 def default_vocabulary() -> list[str]:

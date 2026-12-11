@@ -28,6 +28,7 @@ from opportunity_crew.tools.firecrawl import Firecrawl
 from opportunity_crew.tools.fit_rules import FitRules
 from opportunity_crew.tools.rank import Ranker
 from opportunity_crew.tools.title_match import TitleMatcher, words
+from opportunity_crew.utils.profile_terms import search_region
 
 ATS_SITES = {
     "greenhouse": "job-boards.greenhouse.io",
@@ -159,11 +160,11 @@ class DiscoveryService:
         sites = " OR ".join(
             f"site:{ATS_SITES[v]}" for v in self.tools.ats.vendors if v in ATS_SITES
         )
-        place = self.profile.eligibility.candidate_country
+        region = " OR ".join(search_region(self.profile))
         out = []
         for family in self.profile.role_families:
             for title in family.priority_titles:
-                out.append(f'"{title}" remote ({place} OR EMEA OR worldwide) {sites}'.strip())
+                out.append(f'"{title}" remote ({region}) {sites}'.strip())
         return out
 
     def _search_leads(self) -> list[Lead]:

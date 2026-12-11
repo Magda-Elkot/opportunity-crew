@@ -1,0 +1,74 @@
+# Second example (Phase 7): a different field of work and a different country, config only.
+# Run it with:
+#   uv run opportunity-crew discover --profile config/examples/technical_writer/search_profile.yaml \
+#     --candidate config/examples/technical_writer/candidate.yaml --db data/writer/crew.sqlite
+# Keep one store per candidate: shortlists and statuses belong to one person.
+
+goal: "Remote technical writing role at an employer that hires in Africa"
+
+role_families:
+  - name: technical_writing
+    priority_titles:
+      - "Technical Writer"
+      - "API Documentation Writer"
+      - "Documentation Specialist"
+      - "Developer Documentation Writer"
+      - "Technical Content Writer"
+    excluded_titles: ["senior", "sr", "lead", "principal", "staff", "manager", "director",
+                      "head of", "marketing", "copywriter", "sales"]
+    # Tools writing ads ask for. Added to the bundled vocabulary, so a CV never claims one
+    # the fact registry lacks.
+    tools: ["MadCap Flare", "DITA", "Markdown", "OpenAPI", "Swagger", "Postman", "Oxygen XML",
+            "Paligo", "Docusaurus", "Sphinx", "AsciiDoc", "FrameMaker", "Figma", "Snagit",
+            "GitBook"]
+
+experience:
+  accept_years: [0, 4]
+  stretch_at: 3
+  reject_at_or_above: 6
+
+eligibility:
+  candidate_country: "Kenya"
+  proof_terms: ["Kenya", "East Africa", "Africa", "EMEA", "Worldwide", "work from anywhere",
+                "global hiring", "GMT+3"]
+  search_terms: ["Kenya", "Africa", "worldwide"]
+  default_when_unclear: "to_verify"
+  exclude_when_restricted_elsewhere: true
+
+pay:
+  minimum: null
+  currency_tiers:
+    - [USD, GBP, EUR]
+    - [CAD, AUD, CHF, AED]
+  excluded_currencies: [KES]
+
+# Writing roles rarely involve phone work; the order still decides ties.
+channel_ranking: [written, light_phone, mixed, phone_first]
+exclude_flags: [sales, commission, candidate_pays_fee]
+shifts: { tolerance: any, record_only: true }
+
+sources:
+  ats: [greenhouse, lever, ashby, workable]
+  boards: ["remotive", "remote-ok"]
+  forbidden_for_roles: [linkedin, indeed, glassdoor]
+  watchlist:
+    - { ats: greenhouse, board: gitlab }
+  web_search: true
+
+budget:
+  credits_per_run: 20
+  per_provider:
+    firecrawl: 20
+  on_empty: skip_provider
+  max_postings_per_run: 10
+  max_verifications_per_run: 25
+
+recruiters:
+  per_run: [1, 3]
+  allowed_public_sources: [web, linkedin_public_posts]
+  never: [login, message, connect, follow, paid_email_lookup, guess_email]
+  credits_per_run: 5
+
+style: { em_dashes: false, profile_links_in_cv: false }
+
+approvals: { shortlist: human, documents: human, send_messages: human, apply: human }

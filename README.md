@@ -17,7 +17,7 @@ The full plan is in [docs/plan.md](docs/plan.md).
 | 4. Application Crew | Built; waiting for a run with agents on a real shortlisted role |
 | 5. UI and scheduling | Built; waiting for an end-to-end run from the UI and a week of scheduled runs |
 | 6. Hardening | Built; offline evaluation targets met, clean clone checked; live-agent evals not run yet |
-| 7. Generalise | Not started |
+| 7. Generalise | Done: a second field (technical writing) and candidate (Kenya) run on the same code, config only |
 
 ## Quick start (from a clean clone)
 
@@ -423,4 +423,54 @@ It runs offline; a test runs every cell, so it cannot drift from the code.
 ```bash
 uv run --with jupyter jupyter lab notebooks/walkthrough.ipynb
 ```
+
+## Phase 7: generalise
+
+A second field of work and a second candidate run on the same code. Only config differs:
+
+| | Support example | Writer example |
+|---|---|---|
+| Files | `config/search_profile.example.yaml`, `config/candidate.example.yaml` | `config/examples/technical_writer/` |
+| Field | Technical support | Technical writing |
+| Candidate | Layla Example, Cairo, Egypt | Amara Example, Nairobi, Kenya |
+| Proof terms | Egypt, MENA, EMEA, Africa, Worldwide... | Kenya, East Africa, Africa, EMEA, Worldwide... |
+| Tools checked | the bundled list | the bundled list plus 15 writing tools (MadCap Flare, DITA, Paligo...) |
+
+```bash
+uv run opportunity-crew discover \
+  --profile config/examples/technical_writer/search_profile.yaml \
+  --candidate config/examples/technical_writer/candidate.yaml \
+  --db data/writer/crew.sqlite
+```
+
+`tests/unit/test_generalise.py` runs both through discovery and documents against the same fake
+job board: each lists only its own field, marks the role eligible for its own country, builds a
+CV from its own facts, and reports (never claims) the tool its ad asks for and its registry
+lacks: Salesforce for support, Paligo for writing.
+
+### Adding a field of work or a candidate
+
+No code changes. In a copy of the search profile:
+
+1. `role_families`: a name, `priority_titles` (what to search for and how titles are matched),
+   `excluded_titles` (seniority and other fields), and `tools`: the tool names its ads ask
+   for. Tools listed here are checked in every document and message, like the bundled list.
+2. `eligibility`: the candidate's country and the `proof_terms` that open a role to them
+   (regions, time zones, "worldwide"), and `search_terms`: the few, common place words for
+   paid web searches (without it, the country and the first two proof terms).
+3. `pay`, `experience`, `channel_ranking` and `budget` for the person.
+
+Then a candidate file with a master CV and a fact registry (check every fact, then set
+`confirmed: true`). Use one store per candidate (`--db`): shortlists and statuses belong to
+one person. In the app: `uv run opportunity-crew ui --profile ... --candidate ... --db ...`.
+
+### What changed in code to make this possible
+
+- Role families gained `tools`, added to the vocabulary used by ClaimLint, claim tracing, the
+  Gap Coach, fit rules and outreach drafts. Before, only the bundled (support) list was checked,
+  so a writing CV could have claimed Paligo unnoticed.
+- Web searches used "EMEA OR worldwide" for every candidate; they now use the profile's
+  `eligibility.search_terms` (new, optional). The support example sets it to its old words, so
+  its searches are unchanged.
+- A fallback headline said "support professional"; it now says "professional".
 

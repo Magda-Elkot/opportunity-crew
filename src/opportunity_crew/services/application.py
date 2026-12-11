@@ -31,7 +31,7 @@ from opportunity_crew.models.run import RunReport
 from opportunity_crew.services.discovery import run_found_by
 from opportunity_crew.services.store import Store, StoredPosting
 from opportunity_crew.tasks.application_tasks import all_lines, relevance, rules_draft
-from opportunity_crew.tools.claim_lint import ClaimLint
+from opportunity_crew.tools.claim_lint import ClaimLint, profile_vocabulary
 from opportunity_crew.tools.claim_trace import MIN_WORD_SUPPORT, ClaimTracer
 from opportunity_crew.tools.docx_builder import (
     CvDocument,
@@ -100,8 +100,9 @@ class ApplicationService:
         self.provenance = Provenance(
             found_by=run_found_by(run_id), found_at=now or datetime.now(UTC)
         )
-        self.tracer = ClaimTracer(registry, profile.style)
-        self.coach = GapCoach(registry)
+        self.vocabulary = profile_vocabulary(profile)
+        self.tracer = ClaimTracer(registry, profile.style, self.vocabulary)
+        self.coach = GapCoach(registry, self.vocabulary)
         self.result = ApplicationResult()
         c = candidate.contact
         self.contact_line = f"{c.location} | {c.phone} | {c.email}"
@@ -375,6 +376,7 @@ class ApplicationService:
             self.registry,
             self.profile.style,
             allowed_text=f"{self.candidate.name} {self.contact_line}",
+            vocabulary=self.vocabulary,
         )
         fixed = {letter.salutation, letter.opener}
         letter_claims = "\n".join(

@@ -22,6 +22,9 @@ class RoleFamily(Strict):
     name: str = Field(min_length=1)
     priority_titles: list[str] = Field(min_length=1)
     excluded_titles: list[str] = []
+    # Tool names this family's job ads ask for, added to the bundled vocabulary, so documents
+    # never claim one the fact registry lacks. A new field of work needs only this list.
+    tools: list[str] = []
 
 
 class Experience(Strict):
@@ -44,6 +47,8 @@ class EligibilityRules(Strict):
     proof_terms: list[str] = Field(min_length=1)
     default_when_unclear: Literal["to_verify", "excluded"] = "to_verify"
     exclude_when_restricted_elsewhere: bool = True
+    # Words for paid web searches, joined with OR. Empty: the country and the first proof terms.
+    search_terms: list[str] = []
 
 
 class PayMinimum(Strict):

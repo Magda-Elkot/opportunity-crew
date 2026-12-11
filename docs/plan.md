@@ -585,3 +585,25 @@ Not done in Phase 5, to be decided:
 Not done in Phase 6, to be decided:
 - The live-agent evaluation needs a run with keys before the agent targets can be called met.
 
+### 2026-12-11: Phase 7 build notes
+
+1. Second field and candidate, config only: `config/examples/technical_writer/` (technical
+   writing, a fictional candidate in Kenya). Both examples run through discovery and documents
+   on the same code (`tests/unit/test_generalise.py`).
+2. Three support-specific assumptions were found and moved to config first:
+   - `role_families[].tools` (new, optional): tool names a field's ads ask for, added to the
+     bundled vocabulary everywhere claims are checked. Without it a writing CV could claim
+     "Paligo" unnoticed, because the bundled vocabulary is support tools.
+   - Search queries used "EMEA OR worldwide" for everyone; they now use
+     `eligibility.search_terms` (new, optional; without it the country and the first two proof
+     terms). The support example keeps its old query words.
+   - The outreach fallback headline said "support professional".
+3. A live rules-only run of the writer profile on free boards (no credits): 1,140 leads, one
+   title fit, no employer page for it, so nothing listed. The pipeline runs; the market had no
+   matching role that day.
+4. One store per candidate: workflow statuses belong to one person. Documented, not enforced.
+5. The config coverage pending list stays empty: every field is read by code.
+
+Phases 3 to 6 still wait for live runs with keys (recruiters, agents on documents, the app on
+real data, live-agent evals). No code is planned for them.
+

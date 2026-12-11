@@ -1,0 +1,34 @@
+# Second example candidate (Phase 7). Fictional person; every company and detail is made up.
+# Facts are taken from master_cv.md. A person checks every fact, then sets confirmed: true.
+confirmed: true
+facts:
+  - id: role-1
+    kind: role
+    source_section: Experience
+    dates: "2022 to 2025"
+    text: "Technical Writer at Contoso Docs, writing API references and user guides for a payments platform"
+  - id: tool-1
+    kind: tool
+    source_section: Experience
+    text: "Wrote documentation in Markdown and DITA, published with MadCap Flare"
+  - id: tool-2
+    kind: tool
+    source_section: Experience
+    text: "Documented REST APIs with OpenAPI and tested examples in Postman"
+  - id: result-1
+    kind: result
+    source_section: Experience
+    text: "Reduced setup questions to support by 25% with a new quick start guide"
+  - id: skill-1
+    kind: skill
+    source_section: Skills
+    text: "Edited style guides and release notes for three product teams"
+  - id: edu-1
+    kind: education
+    source_section: Education
+    dates: "2017 to 2021"
+    text: "BA English and Linguistics, Example University"
+  - id: lang-1
+    kind: language
+    source_section: Languages
+    text: "English (fluent), Swahili (native)"
