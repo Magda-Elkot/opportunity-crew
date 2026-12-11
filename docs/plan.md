@@ -574,6 +574,9 @@ Not done in Phase 5, to be decided:
    tests, and a Docker build that runs the CLI. Tests need no keys and no network.
 5. Docker: one image (LibreOffice, Liberation fonts, non-root), compose services `ui` (published
    on 127.0.0.1 only) and `daily`. `opportunity-crew ui` gained `--address` for the container.
+   LibreOffice now runs with its own profile folder (`-env:UserInstallation`): the default
+   profile fails in a container whose user has no home entry, and when LibreOffice is open on
+   the desktop. Checked in the image: one page counts as 1, a long CV as 2.
 6. Clean clone: `scripts/check_clean_clone.sh` installs, lints, tests and runs the CLI in a fresh
    clone with no keys. Passed on the Phase 6 branch.
 7. The walkthrough notebook runs offline on the example candidate and is executed by a test, so

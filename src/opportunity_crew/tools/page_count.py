@@ -38,11 +38,30 @@ def find_soffice() -> str | None:
     return next((p for p in _WINDOWS_PATHS if Path(p).is_file()), None)
 
 
+def profile_dir() -> Path:
+    """A LibreOffice profile of our own, kept between runs.
+
+    The default profile fails when LibreOffice is open on the desktop, and in a container
+    whose user has no home entry ("User installation could not be completed", exit 77).
+    """
+    uid = os.getuid() if hasattr(os, "getuid") else "user"
+    return Path(tempfile.gettempdir()) / f"opportunity-crew-libreoffice-{uid}"
+
+
 def libreoffice_converter(docx: Path, out_dir: Path) -> Path:
     soffice = find_soffice()
     if soffice is None:
         raise PageCheckError(f"LibreOffice not found; install it or set {ENV_SOFFICE}")
-    cmd = [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(out_dir), str(docx)]
+    cmd = [
+        soffice,
+        f"-env:UserInstallation={profile_dir().as_uri()}",
+        "--headless",
+        "--convert-to",
+        "pdf",
+        "--outdir",
+        str(out_dir),
+        str(docx),
+    ]
     try:
         subprocess.run(cmd, check=True, capture_output=True, timeout=180)
     except (subprocess.SubprocessError, OSError) as exc:
