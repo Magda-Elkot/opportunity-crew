@@ -8,8 +8,10 @@ Nothing is sent: drafts wait in the store for a person.
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
+from urllib.parse import urlsplit
 
 from opportunity_crew.crews.recruiter_crew import RecruiterJudge
 from opportunity_crew.models.common import Provenance
@@ -27,7 +29,6 @@ from opportunity_crew.tasks.recruiter_tasks import (
     OutreachContext,
     lint_problems,
     outreach_template,
-    region_terms,
 )
 from opportunity_crew.tools.budget import BudgetExhausted, BudgetMeter
 from opportunity_crew.tools.dedupe import url_key
@@ -39,15 +40,54 @@ from opportunity_crew.tools.profile_check import (
     decide,
     platform_of,
 )
+from opportunity_crew.utils.profile_terms import search_region
 
 log = logging.getLogger(__name__)
 
 SEARCH_RESULTS = 10
 # Site filters per allowed public source. Search results only: these pages are never opened.
+# Job boards and remote-job aggregators: their pages are job ads, never a named recruiter, and
+# they filled every web result of the first live run. Results from them are dropped before any
+# agent reads them; the first few are also kept out of the web search itself (a search engine
+# reads only about 32 words, so the query cannot name them all).
+JOB_BOARDS = (
+    "indeed.com",
+    "glassdoor.com",
+    "jobgether.com",
+    "weworkremotely.com",
+    "remoterocketship.com",
+    "dailyremote.com",
+    "workingnomads.com",
+    "dynamitejobs.com",
+    "euremotejobs.com",
+    "crossover.com",
+    "remoteok.com",
+    "remotive.com",
+    "ziprecruiter.com",
+    "wuzzuf.net",
+    "bayt.com",
+)
 SOURCE_FILTERS: dict[RecruiterSource, str] = {
     "linkedin_public_posts": "site:linkedin.com/posts",
     "instagram_public_posts": "site:instagram.com",
-    "web": "-site:linkedin.com -site:instagram.com",
+    "web": " ".join(
+        ["-site:linkedin.com", "-site:instagram.com", *(f"-site:{d}" for d in JOB_BOARDS[:5])]
+    ),
+}
+
+
+def is_job_board(url: str) -> bool:
+    """True for a page on a known job board or remote-job aggregator, subdomains included."""
+    host = (urlsplit(url).hostname or "").lower()
+    return any(host == d or host.endswith("." + d) for d in JOB_BOARDS)
+
+
+# Who wrote the post. Plain "hiring" also finds every company job ad, so the searches ask for
+# the person: a recruiter on social posts, an agency or its consultant on the open web.
+PERSON_WORDS: dict[RecruiterSource, str] = {
+    "linkedin_public_posts": '("recruiter" OR "talent acquisition" OR "talent partner")',
+    "instagram_public_posts": '("recruiter" OR "talent acquisition" OR "headhunter")',
+    "web": '("recruitment agency" OR "staffing agency" OR "recruitment consultant")',
 }
 _SOURCE_OF_PLATFORM: dict[str, RecruiterSource] = {
     "linkedin": "linkedin_public_posts",
@@ -126,16 +166,17 @@ class RecruiterService:
 
     def queries(self) -> list[Query]:
         """One query per allowed source and role family, rotated daily so each source leads."""
-        terms = region_terms(self.profile)[:4]
-        region = " OR ".join(f'"{t}"' for t in terms)
+        region = " OR ".join(f'"{t}"' for t in search_region(self.profile))
         out = []
         for source in self.profile.recruiters.allowed_public_sources:
             for family in self.profile.role_families:
-                topic = family.name.replace("_", " ")
-                words = "recruiter hiring" if source != "web" else "recruitment agency hiring"
-                out.append(
-                    Query(source, f'{words} remote "{topic}" ({region}) {SOURCE_FILTERS[source]}')
+                topics = [family.name.replace("_", " "), *family.priority_titles[:1]]
+                topic = " OR ".join(f'"{t}"' for t in dict.fromkeys(t.lower() for t in topics))
+                text = (
+                    f"{PERSON_WORDS[source]} hiring remote ({topic}) ({region}) "
+                    f"{SOURCE_FILTERS[source]}"
                 )
+                out.append(Query(source, text))
         if not out:
             return out
         start = self.today.toordinal() % len(out)
@@ -207,6 +248,11 @@ class RecruiterService:
         key = url_key(url)
         if key in known:
             self._count("recruiter_duplicates")
+            return
+        if is_job_board(url):  # a job ad: no agent call, and seen so it is not read again
+            self._skip(url, "job board")
+            self.tools.store.mark_seen([key], "job board", self.run_id)
+            known.add(key)
             return
         hit = RecruiterHit(
             url=url, title=title, description=description, source=source, query=query.text
@@ -283,6 +329,16 @@ class RecruiterService:
 
     # Report ---------------------------------------------------------------------------------
 
+    def skip_summary(self) -> list[str]:
+        """One line naming why recruiter results were not stored, most common reason first."""
+        reasons = Counter(reason[:80] for _, reason in self.result.skipped)
+        if not reasons:
+            return []
+        parts = [f"{reason} x{n}" for reason, n in reasons.most_common(5)]
+        more = len(reasons) - 5
+        tail = f"; {more} other reasons" if more > 0 else ""
+        return [f"recruiter results not stored: {'; '.join(parts)}{tail}"]
+
     def extend_report(self, report: RunReport) -> RunReport:
         """Add this step's counts, problems and credits to the run report."""
         counts = {**report.counts, **self.result.counts}
@@ -293,7 +349,12 @@ class RecruiterService:
             *report.skipped_providers,
             *(f"{p} (recruiters)" for p in sorted(self.tools.budget.skipped)),
         ]
-        problems = [*report.problems, *self.result.problems, *self.tools.firecrawl.problems]
+        problems = [
+            *report.problems,
+            *self.result.problems,
+            *self.tools.firecrawl.problems,
+            *self.skip_summary(),
+        ]
         top = [
             *report.top_roles,
             *(

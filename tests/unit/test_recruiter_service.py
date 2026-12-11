@@ -15,11 +15,12 @@ from opportunity_crew.models.candidate import FactRegistry
 from opportunity_crew.models.config import CandidateConfig, Recruiters, SearchProfile
 from opportunity_crew.models.recruiter import OutreachText, RecruiterReading
 from opportunity_crew.models.run import RunReport
-from opportunity_crew.services.recruiters import RecruiterService, RecruiterTools
+from opportunity_crew.services.recruiters import RecruiterService, RecruiterTools, is_job_board
 from opportunity_crew.services.store import Store
 from opportunity_crew.tasks.recruiter_tasks import OutreachContext
 from opportunity_crew.tools.budget import BudgetMeter
 from opportunity_crew.tools.cache import Cache
+from opportunity_crew.tools.dedupe import url_key
 from opportunity_crew.tools.firecrawl import Firecrawl
 from opportunity_crew.tools.profile_check import ProfileCheckTool
 
@@ -197,6 +198,67 @@ def test_queries_rotate_daily(profile, store: Store) -> None:
     assert a[0].source == "web" and b[0].source == "linkedin_public_posts"
     assert sorted(q.text for q in a) == sorted(q.text for q in b)
     assert all('"Egypt"' in q.text for q in a)
+
+
+def test_queries_ask_for_the_person_and_keep_job_boards_out(profile, store: Store) -> None:
+    queries = {
+        q.source: q.text for q in build_recruiters(profile, FakeWeb(), store, None).queries()
+    }
+    social = queries["linkedin_public_posts"]
+    assert '"recruiter" OR "talent acquisition"' in social and social.endswith(
+        "site:linkedin.com/posts"
+    )
+    assert '"recruitment agency" OR "staffing agency"' in queries["web"]
+    assert "-site:indeed.com" in queries["web"] and "-site:glassdoor.com" in queries["web"]
+    # The place comes from eligibility.search_terms, like the job searches.
+    terms = profile.eligibility.search_terms or [profile.eligibility.candidate_country]
+    assert all(f'"{terms[0]}"' in q for q in queries.values())
+    # The family name and its first priority title are the topic.
+    title = profile.role_families[0].priority_titles[0].lower()
+    assert all(f'"{title}"' in q for q in queries.values())
+    # Short enough for a search engine that reads about 32 words.
+    assert all(len(q.split()) <= 40 for q in queries.values())
+
+
+@pytest.mark.parametrize(
+    ("url", "board"),
+    [
+        ("https://www.indeed.com/viewjob?jk=1", True),
+        ("https://uk.indeed.com/viewjob?jk=1", True),
+        ("https://jobgether.com/offer/abc", True),
+        ("https://wuzzuf.net/jobs/p/abc", True),
+        ("https://notindeed.com/team", False),
+        ("https://agencyexample.example/team/jane-roe", False),
+    ],
+)
+def test_is_job_board(url: str, board: bool) -> None:
+    assert is_job_board(url) is board
+
+
+def test_job_board_results_are_dropped_without_an_agent(profile, store: Store, outreach) -> None:
+    web = FakeWeb()
+    board = ("https://www.glassdoor.com/job-listing/support-1", "Support - Glassdoor", "Egypt")
+    web.add_search("-site:linkedin.com", [board, AGENCY_PAGE])
+    web.add_search("site:linkedin.com/posts", [])
+    web.add_search("site:instagram.com", [])
+    judge = AgentJudge(None, None)
+    service = build_recruiters(profile, web, store, outreach, judge=judge)
+    result = service.run()
+    assert dict(result.skipped)[board[0]] == "job board"
+    assert judge.read_calls == 1  # only the agency page reached an agent
+    assert store.seen_keys() >= {url_key(board[0])}
+    again = build_recruiters(profile, web, store, outreach, run_id="run-2").run()
+    assert board[0] not in dict(again.skipped) and again.counts["recruiter_duplicates"] >= 1
+
+
+def test_report_says_why_results_were_not_stored(profile, store, outreach) -> None:
+    service = build_recruiters(profile, build_web(), store, outreach)
+    service.run()
+    report = service.extend_report(
+        RunReport(run_id="run-1", started_at=NOW, counts={}, budget_used={})
+    )
+    line = next(p for p in report.problems if p.startswith("recruiter results not stored:"))
+    assert "x1" in line
 
 
 class AgentJudge(RulesOnlyJudge):

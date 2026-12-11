@@ -624,3 +624,24 @@ that passes the rules' own proof test (`EvidenceExtractor.proves`: a proof term 
 about hiring or location, not negated). Remaining miss: "Cairo, Egypt (remote)" stays
 "to verify" because the agent was unsure; the careful direction.
 
+
+### 2026-12-11: Phase 3 first live run: recruiter queries rewritten
+
+The first live discover (example profile) read 26 recruiter search results and stored none.
+The queries said "recruiter hiring" and "recruitment agency hiring", which match every job ad:
+the web query returned ten job boards (Indeed, Glassdoor, Jobgether and other remote-job
+aggregators), and LinkedIn and Instagram returned company job posts and job-alert accounts.
+
+Changes:
+- Queries ask for the person who posts: "recruiter", "talent acquisition" or "talent partner"
+  on LinkedIn ("headhunter" on Instagram), and "recruitment agency", "staffing agency" or
+  "recruitment consultant" on the web.
+- The topic is the role family name and its first priority title; the place comes from
+  `eligibility.search_terms`, the same words the job searches use.
+- Results on known job boards (`JOB_BOARDS` in `services/recruiters.py`) are dropped before
+  any agent reads them and remembered in `seen`. The web query also excludes the first five,
+  because a search engine reads only about 32 words.
+- The run report now says why recruiter results were not stored, most common reason first.
+
+Offline check on the cached results of that run: all 10 web results are job boards and would
+be dropped without an agent call. The new queries still need one live run (6 credits).

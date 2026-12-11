@@ -183,7 +183,7 @@ Recruiter search needs `FIRECRAWL_API_KEY`. Without it the step is skipped and t
 
 | Step | Done by | Notes |
 |---|---|---|
-| Search | Code | One query per source in `recruiters.allowed_public_sources` and role family, rotated daily. Only search result titles and snippets are read: LinkedIn and Instagram pages are never opened, and nothing logs in |
+| Search | Code | One query per source in `recruiters.allowed_public_sources` and role family, rotated daily. Queries ask for the person (recruiter, talent acquisition, recruitment agency), not "hiring" alone, and results on known job boards are dropped before any agent reads them. Only search result titles and snippets are read: LinkedIn and Instagram pages are never opened, and nothing logs in |
 | Deduplicate | Code | Against stored recruiters (profile and post URLs) and results already read (`seen`) |
 | Read | Recruiter Scout agent, or rules | Name, title, organisation, a quote naming the target region, contact method, scam signals. The guardrail rejects names, organisations and quotes not copied from the result, guessed emails, and contact methods that need a login or lookup. Rules read LinkedIn and Instagram titles only; web pages need the agent |
 | Check | Code (`ProfileCheckTool`) | Fee statements and scam signals in the result; one search for the organisation (its own website, public complaints). Skipped when the result already shows a fee or two scam signals |
